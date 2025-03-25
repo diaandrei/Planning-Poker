@@ -2,8 +2,10 @@ import React from 'react';
 import Card from './Card';
 
 interface User {
+  id: string;
   name: string;
   vote: string | null;
+  joinedAt: number;
 }
 
 interface PokerTableProps {
@@ -11,15 +13,13 @@ interface PokerTableProps {
   currentUser: string;
   isRevealed: boolean;
   animateReveal?: boolean;
-  onReveal?: () => void;
 }
 
 const PokerTable: React.FC<PokerTableProps> = ({ 
   users, 
   currentUser,
   isRevealed,
-  animateReveal = false,
-  onReveal
+  animateReveal = false
 }) => {
   const calculateAverage = () => {
     if (!isRevealed) return null;
@@ -36,22 +36,40 @@ const PokerTable: React.FC<PokerTableProps> = ({
   
   const allVoted = users.every(user => user.vote !== null);
   const average = calculateAverage();
+
+  const getOvalPositions = (userCount: number) => {
+    return Array.from({ length: userCount }).map((_, index) => {
+      const angle = (index / userCount) * Math.PI * 2;
+      
+      const a = 300; 
+      const b = 180; 
+      
+      const x = Math.sin(angle) * a;
+      const y = Math.cos(angle) * b;
+      
+      const rotation = (angle * (180 / Math.PI)) - 90;
+      
+      return { x, y, rotation };
+    });
+  };
+  
+  const positions = getOvalPositions(users.length);
   
   return (
     <div className="rounded-xl overflow-hidden">
-      <div className="mb-6 flex justify-between items-center">
+      <div className="mb-10 flex justify-between items-center">
         <h2 className="text-2xl font-bold text-white">Planning Poker</h2>
         
         <div className="flex items-center gap-4">
           {isRevealed && average !== null && (
             <div className="text-lg">
-              <span className="text-blue-200">Average:</span> 
+              <span className="text-indigo-200">Average:</span> 
               <span className="font-bold ml-1 text-white">{average}</span>
             </div>
           )}
           
           {allVoted && !isRevealed && (
-            <div className="flex items-center text-blue-200 animate-pulse">
+            <div className="flex items-center text-indigo-200">
               <span>All votes are in!</span>
               <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 ml-2" viewBox="0 0 20 20" fill="currentColor">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
@@ -61,38 +79,62 @@ const PokerTable: React.FC<PokerTableProps> = ({
         </div>
       </div>
       
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6 justify-items-center">
-        {users.map((user, index) => (
-          <div key={index} className="flex flex-col items-center transition-all duration-300 hover:scale-105">
-            <Card 
-              value={user.vote} 
-              userName={user.name}
-              isRevealed={isRevealed}
-              isSelected={user.name === currentUser}
-              animateReveal={animateReveal}
-            />
-            <div className="mt-3 text-center">
-              <div className="font-medium text-blue-100 truncate w-24">{user.name}</div>
-              {user.name === currentUser && (
-                <span className="text-xs text-blue-300">(You)</span>
-              )}
+      <div className="relative mx-auto mb-12" style={{ minHeight: users.length > 0 ? '450px' : '200px' }}>
+        {/* Oval table */}
+        <div 
+          className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-indigo-800/50"
+          style={{ 
+            width: '560px',
+            height: '360px',
+            background: 'radial-gradient(ellipse, rgba(49, 46, 129, 0.3) 0%, rgba(67, 56, 202, 0.2) 70%, rgba(79, 70, 229, 0.1) 100%)',
+            boxShadow: '0 0 40px rgba(67, 56, 202, 0.15)',
+            borderRadius: '50%'
+          }}
+        />
+        
+        {/* Cards around the table */}
+        {users.map((user, index) => {
+          const position = positions[index];
+          
+          return (
+            <div
+              key={user.id}
+              className="absolute transform -translate-x-1/2 -translate-y-1/2 transition-all duration-500"
+              style={{
+                top: `calc(50% + ${position.y}px)`,
+                left: `calc(50% + ${position.x}px)`,
+                zIndex: user.id === currentUser ? 10 : 1
+              }}
+            >
+              <div className="flex flex-col items-center">
+                <Card 
+                  value={user.vote} 
+                  userName={user.name}
+                  isRevealed={isRevealed}
+                  isSelected={user.id === currentUser}
+                  animateReveal={animateReveal}
+                />
+                <div className="mt-2 text-center">
+                  <div className="font-medium text-indigo-100 truncate w-24">{user.name}</div>
+                  {user.id === currentUser && (
+                    <span className="text-xs text-indigo-300">(You)</span>
+                  )}
+                </div>
+              </div>
             </div>
-            
-            {!isRevealed && user.vote !== null && user.name === currentUser && onReveal && (
-              <button
-                onClick={onReveal}
-                className="mt-2 px-3 py-1 bg-green-500 text-white text-xs rounded-lg 
-                          hover:bg-green-600 transition-all duration-200 flex items-center space-x-1"
-              >
-                <span>Reveal</span>
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
-                  <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
-                </svg>
-              </button>
-            )}
+          );
+        })}
+        
+        {/* Show message when no users */}
+        {users.length === 0 && (
+          <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center text-indigo-200">
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 mx-auto mb-4 opacity-70" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+            </svg>
+            <p>No players have joined yet.</p>
+            <p className="mt-2">Share the link to invite others to this room!</p>
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

@@ -1,86 +1,519 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import CardDeck from './CardDeck';
 import PokerTable from './PokerTable';
 import RoomManager from './RoomManager';
 import UserRegistration from './UserRegistration';
+import StarryBackground from './StarryBackground';
 
 interface User {
+  id: string;
   name: string;
   vote: string | null;
+  joinedAt: number;
+  lastUpdated: number;
 }
 
-const PlanningPokerApp: React.FC = () => {
-  // User states
-  const [currentUser, setCurrentUser] = useState<string | null>(null);
-  const [users, setUsers] = useState<User[]>([]);
+interface Room {
+  id: string;
+  users: User[];
+  isRevealed: boolean;
+  lastUpdated: number;
+}
+
+const useIndexedDB = () => {
+  const dbRef = useRef<IDBDatabase | null>(null);
   
-  // Game states
-  const [isRevealed, setIsRevealed] = useState(false);
-  const [animateReveal, setAnimateReveal] = useState(false);
-  
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const roomId = params.get('room');
-    
-    if (roomId) {
-    }
+  const initDB = useCallback((): Promise<IDBDatabase> => {
+    return new Promise((resolve, reject) => {
+      if (dbRef.current) {
+        resolve(dbRef.current);
+        return;
+      }
+      
+      const request = indexedDB.open('PlanningPokerDB', 1);
+      
+      request.onerror = (event) => {
+        console.error('IndexedDB error:', event);
+        reject('Could not open IndexedDB');
+      };
+      
+      request.onsuccess = (event) => {
+        dbRef.current = (event.target as IDBOpenDBRequest).result;
+        resolve(dbRef.current);
+      };
+      
+      request.onupgradeneeded = (event) => {
+        const db = (event.target as IDBOpenDBRequest).result;
+        
+        if (!db.objectStoreNames.contains('rooms')) {
+          db.createObjectStore('rooms', { keyPath: 'id' });
+        }
+        
+        if (!db.objectStoreNames.contains('users')) {
+          db.createObjectStore('users', { keyPath: 'id' });
+        }
+      };
+    });
   }, []);
   
-  // Handle user joining
-  const handleJoin = (userName: string) => {
-    setCurrentUser(userName);
-    setUsers(prevUsers => [...prevUsers, { name: userName, vote: null }]);
-  };
+  // Get room by ID
+  const getRoom = useCallback(async (roomId: string): Promise<Room | null> => {
+    try {
+      const db = await initDB();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(['rooms'], 'readonly');
+        const store = transaction.objectStore('rooms');
+        const request = store.get(roomId);
+        
+        request.onsuccess = () => {
+          resolve(request.result || null);
+        };
+        
+        request.onerror = () => {
+          reject('Error getting room');
+        };
+      });
+    } catch (error) {
+      console.error('Error getting room:', error);
+      return null;
+    }
+  }, [initDB]);
   
-  // Handle user leaving
-  const handleLeaveRoom = () => {
-    if (!currentUser) return;
+  const saveRoom = useCallback(async (room: Room): Promise<void> => {
+    try {
+      const db = await initDB();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(['rooms'], 'readwrite');
+        const store = transaction.objectStore('rooms');
+        const request = store.put(room);
+        
+        request.onsuccess = () => {
+          resolve();
+        };
+        
+        request.onerror = () => {
+          reject('Error saving room');
+        };
+      });
+    } catch (error) {
+      console.error('Error saving room:', error);
+    }
+  }, [initDB]);
+  
+  // Get user by ID
+  const getUser = useCallback(async (userId: string): Promise<User | null> => {
+    try {
+      const db = await initDB();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(['users'], 'readonly');
+        const store = transaction.objectStore('users');
+        const request = store.get(userId);
+        
+        request.onsuccess = () => {
+          resolve(request.result || null);
+        };
+        
+        request.onerror = () => {
+          reject('Error getting user');
+        };
+      });
+    } catch (error) {
+      console.error('Error getting user:', error);
+      return null;
+    }
+  }, [initDB]);
+  
+  // Save user
+  const saveUser = useCallback(async (user: User): Promise<void> => {
+    try {
+      const db = await initDB();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(['users'], 'readwrite');
+        const store = transaction.objectStore('users');
+        const request = store.put(user);
+        
+        request.onsuccess = () => {
+          resolve();
+        };
+        
+        request.onerror = () => {
+          reject('Error saving user');
+        };
+      });
+    } catch (error) {
+      console.error('Error saving user:', error);
+    }
+  }, [initDB]);
+  
+  return { getRoom, saveRoom, getUser, saveUser };
+};
+
+const PlanningPokerApp: React.FC = () => {
+  const { getRoom, saveRoom, getUser, saveUser } = useIndexedDB();
+  
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [users, setUsers] = useState<User[]>([]);
+  const [roomId, setRoomId] = useState<string | null>(null);
+  
+  const [isRevealed, setIsRevealed] = useState(false);
+  const [animateReveal, setAnimateReveal] = useState(false);
+  const [copied, setCopied] = useState(false);
+  
+  const [isSelectingCard, setIsSelectingCard] = useState(false);
+  
+  const isVotingRef = useRef(false);
+
+  const syncIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  
+  const syncRoom = useCallback(async (roomId: string) => {
+    if (!roomId || isVotingRef.current) return;
     
-    setUsers(prevUsers => prevUsers.filter(user => user.name !== currentUser));
-    setCurrentUser(null);
-  };
+    try {
+      const room = await getRoom(roomId);
+      
+      if (room) {
+        if (room.isRevealed !== isRevealed) {
+          setIsRevealed(room.isRevealed);
+        }
+
+        const mergedUsers = [...users];
+        let hasChanges = false;
+        
+        for (const roomUser of room.users) {
+          const existingUserIndex = mergedUsers.findIndex(u => u.id === roomUser.id);
+          
+          if (existingUserIndex >= 0) {
+            if (roomUser.lastUpdated > mergedUsers[existingUserIndex].lastUpdated) {
+              if (currentUser && roomUser.id === currentUser.id && isVotingRef.current) {
+                mergedUsers[existingUserIndex] = {
+                  ...roomUser,
+                  vote: currentUser.vote
+                };
+              } else {
+                mergedUsers[existingUserIndex] = roomUser;
+              }
+              hasChanges = true;
+            }
+          } else {
+            mergedUsers.push(roomUser);
+            hasChanges = true;
+          }
+        }
+        
+        const updatedUsers = mergedUsers.filter(user => 
+          room.users.some(roomUser => roomUser.id === user.id)
+        );
+        
+        if (hasChanges || updatedUsers.length !== users.length) {
+          setUsers(updatedUsers);
+          
+          if (currentUser) {
+            const updatedCurrentUser = updatedUsers.find(u => u.id === currentUser.id);
+            if (updatedCurrentUser && updatedCurrentUser.lastUpdated > currentUser.lastUpdated && !isVotingRef.current) {
+              setCurrentUser(updatedCurrentUser);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('Error syncing room:', error);
+    }
+  }, [getRoom, isRevealed, users, currentUser]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlRoomId = params.get('room');
+    
+    if (urlRoomId) {
+      setRoomId(urlRoomId);
+      
+      const loadSavedUser = async () => {
+        const savedUserId = localStorage.getItem(`poker_user_id_${urlRoomId}`);
+        
+        if (savedUserId) {
+          const user = await getUser(savedUserId);
+          if (user) {
+            setCurrentUser(user);
+          }
+        }
+
+        await syncRoom(urlRoomId);
+      };
+      
+      loadSavedUser();
+    }
+    
+    syncIntervalRef.current = setInterval(() => {
+      if (urlRoomId) {
+        syncRoom(urlRoomId);
+      }
+    }, 2000);
+    
+    return () => {
+      if (syncIntervalRef.current) {
+        clearInterval(syncIntervalRef.current);
+      }
+    };
+  }, [getUser, syncRoom]);
   
-  // Handle card selection
-  const handleSelectCard = (value: string) => {
-    if (!currentUser) return;
+  useEffect(() => {
+    const updateRoom = async () => {
+      if (!currentUser || !roomId) return;
+
+      await saveUser(currentUser);
+
+      localStorage.setItem(`poker_user_id_${roomId}`, currentUser.id);
+
+      const room = await getRoom(roomId);
+      
+      if (room) {
+        const userIndex = room.users.findIndex(u => u.id === currentUser.id);
+        
+        if (userIndex >= 0) {
+          room.users[userIndex] = currentUser;
+        } else {
+          room.users.push(currentUser);
+        }
+        
+        room.lastUpdated = Date.now();
+        await saveRoom(room);
+      } else {
+        const newRoom: Room = {
+          id: roomId,
+          users: [currentUser],
+          isRevealed: false,
+          lastUpdated: Date.now()
+        };
+        await saveRoom(newRoom);
+      }
+    };
+    
+    updateRoom();
+  }, [currentUser, roomId, saveUser, getRoom, saveRoom]);
+  
+  useEffect(() => {
+    const updateRoomRevealedState = async () => {
+      if (!roomId) return;
+      
+      const room = await getRoom(roomId);
+      
+      if (room && room.isRevealed !== isRevealed) {
+        room.isRevealed = isRevealed;
+        room.lastUpdated = Date.now();
+        await saveRoom(room);
+      }
+    };
+    
+    updateRoomRevealedState();
+  }, [isRevealed, roomId, getRoom, saveRoom]);
+  
+  const generateId = () => {
+    return Date.now().toString(36) + Math.random().toString(36).substring(2, 5);
+  };
+
+  const createRoom = useCallback(async () => {
+    const newRoomId = generateId();
+    setRoomId(newRoomId);
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', newRoomId);
+    window.history.replaceState({}, '', url.toString());
+    
+    if (currentUser) {
+      const newRoom: Room = {
+        id: newRoomId,
+        users: [currentUser],
+        isRevealed: false,
+        lastUpdated: Date.now()
+      };
+      
+      await saveRoom(newRoom);
+    }
+    
+    return newRoomId;
+  }, [currentUser, saveRoom]);
+  
+  const handleJoin = useCallback(async (userName: string) => {
+    const userId = generateId();
+    const newUser: User = {
+      id: userId,
+      name: userName,
+      vote: null,
+      joinedAt: Date.now(),
+      lastUpdated: Date.now()
+    };
+    
+    setCurrentUser(newUser);
+    
+    localStorage.setItem('planning_poker_username', userName);
+    
+    let currentRoomId = roomId;
+    if (!currentRoomId) {
+      currentRoomId = await createRoom();
+    } else {
+      const room = await getRoom(currentRoomId);
+      
+      if (room) {
+        if (room.users.some(u => u.name === userName)) {
+          newUser.name = `${userName} (${Math.floor(Math.random() * 1000)})`;
+        }
+        
+        room.users.push(newUser);
+        room.lastUpdated = Date.now();
+        await saveRoom(room);
+
+        setUsers([...room.users]);
+      } else {
+        const newRoom: Room = {
+          id: currentRoomId,
+          users: [newUser],
+          isRevealed: false,
+          lastUpdated: Date.now()
+        };
+        
+        await saveRoom(newRoom);
+        setUsers([newUser]);
+      }
+    }
+    
+    localStorage.setItem(`poker_user_id_${currentRoomId}`, userId);
+    
+    await saveUser(newUser);
+  }, [roomId, createRoom, getRoom, saveRoom, saveUser]);
+  
+  const handleLeaveRoom = useCallback(async () => {
+    if (!currentUser || !roomId) return;
+    
+    const room = await getRoom(roomId);
+    
+    if (room) {
+      room.users = room.users.filter(u => u.id !== currentUser.id);
+      room.lastUpdated = Date.now();
+
+      await saveRoom(room);
+    }
+    
+    localStorage.removeItem(`poker_user_id_${roomId}`);
+    
+    setCurrentUser(null);
+    
+
+    const url = new URL(window.location.href);
+    url.searchParams.delete('room');
+    window.history.replaceState({}, '', url.toString());
+  }, [currentUser, roomId, getRoom, saveRoom]);
+  
+  const handleSelectCard = useCallback(async (value: string) => {
+    if (!currentUser || !roomId || isVotingRef.current) return;
+    
+    isVotingRef.current = true;
+    setIsSelectingCard(true);
+    
+    const updatedUser: User = {
+      ...currentUser,
+      vote: value,
+      lastUpdated: Date.now()
+    };
+    
+    setCurrentUser(updatedUser);
     
     setUsers(prevUsers => 
       prevUsers.map(user => 
-        user.name === currentUser ? { ...user, vote: value } : user
+        user.id === currentUser.id ? updatedUser : user
       )
     );
-  };
+    
+    await saveUser(updatedUser);
+
+    const room = await getRoom(roomId);
+    
+    if (room) {
+      const userIndex = room.users.findIndex(u => u.id === currentUser.id);
+      
+      if (userIndex >= 0) {
+        room.users[userIndex] = updatedUser;
+      } else {
+        room.users.push(updatedUser);
+      }
+      
+      room.lastUpdated = Date.now();
+      await saveRoom(room);
+    }
+    
+    setTimeout(() => {
+      isVotingRef.current = false;
+      setIsSelectingCard(false);
+    }, 1000);
+  }, [currentUser, roomId, saveUser, getRoom, saveRoom]);
   
-  const handleReveal = () => {
+  const handleReveal = useCallback(async () => {
+    if (!roomId) return;
+    
     setAnimateReveal(true);
+    
+    const room = await getRoom(roomId);
+    
+    if (room) {
+      room.isRevealed = true;
+      room.lastUpdated = Date.now();
+      await saveRoom(room);
+    }
+    
     setTimeout(() => {
       setIsRevealed(true);
       setAnimateReveal(false);
     }, 500);
-    
-    const numericVotes = users
-      .filter(user => user.vote !== null && user.vote !== '?' && !isNaN(Number(user.vote?.replace('½', '0.5'))))
-      .map(user => Number(user.vote?.replace('½', '0.5')));
-    
-    if (numericVotes.length > 0) {
-      const sum = numericVotes.reduce((acc, val) => acc + val, 0);
-      const average = (sum / numericVotes.length).toFixed(1);
-      
-      console.log(`Estimated at ${average} points`);
-    }
-  };
+  }, [roomId, getRoom, saveRoom]);
   
-  // Handle new round
-  const handleNewRound = () => {
-    setIsRevealed(false);
-    setUsers(prevUsers => 
-      prevUsers.map(user => ({ ...user, vote: null }))
-    );
-  };
+  const handleNewRound = useCallback(async () => {
+    if (!roomId || !currentUser) return;
+    
+    const updatedUser: User = {
+      ...currentUser,
+      vote: null,
+      lastUpdated: Date.now()
+    };
+    
+    setCurrentUser(updatedUser);
+    
+    await saveUser(updatedUser);
+    
+    const room = await getRoom(roomId);
+    
+    if (room) {
+      room.isRevealed = false;
+      
+      const userIndex = room.users.findIndex(u => u.id === currentUser.id);
+      
+      if (userIndex >= 0) {
+        room.users[userIndex] = updatedUser;
+      }
+      
+      room.lastUpdated = Date.now();
+      await saveRoom(room);
+      
+      setIsRevealed(false);
+      setUsers(room.users.map(u => u.id === currentUser.id ? updatedUser : u));
+    }
+  }, [roomId, currentUser, getRoom, saveUser, saveRoom]);
+  
+  const copyRoomLink = useCallback(() => {
+    if (!roomId) return;
+    
+    const link = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
+    navigator.clipboard.writeText(link);
+    setCopied(true);
+    
+    setTimeout(() => {
+      setCopied(false);
+    }, 2000);
+  }, [roomId]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-900 to-indigo-900 py-8 text-white">
-      <div className="container mx-auto px-4">
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 to-indigo-950 py-8 text-white relative overflow-hidden">
+      <StarryBackground />
+      
+      <div className="container mx-auto px-4 relative z-10">
         {!currentUser ? (
           <div className="max-w-md mx-auto">
             <h1 className="text-4xl font-bold text-center mb-12 text-white drop-shadow-lg">
@@ -89,28 +522,32 @@ const PlanningPokerApp: React.FC = () => {
             <UserRegistration 
               onJoin={handleJoin} 
               existingUsers={users.map(u => u.name)} 
+              roomId={roomId}
             />
           </div>
         ) : (
           <div className="space-y-8">
             <RoomManager 
-              userName={currentUser} 
-              onLeaveRoom={handleLeaveRoom} 
+              userName={currentUser.name} 
+              roomId={roomId || ''}
+              onLeaveRoom={handleLeaveRoom}
+              onCopyLink={copyRoomLink}
+              copied={copied}
             />
             
-            <div className="bg-blue-800/40 backdrop-blur-sm p-6 rounded-xl border border-blue-700/50 shadow-xl">
+            <div className="bg-gray-900/50 backdrop-blur-sm p-6 rounded-xl border border-indigo-900/50 shadow-xl transition-all duration-500 hover:shadow-indigo-700/10">
               <PokerTable 
                 users={users} 
-                currentUser={currentUser}
+                currentUser={currentUser.id}
                 isRevealed={isRevealed}
                 animateReveal={animateReveal}
-                onReveal={handleReveal}
               />
               
               {!isRevealed && (
                 <CardDeck 
                   onSelectCard={handleSelectCard} 
-                  disabled={isRevealed}
+                  disabled={isRevealed || isSelectingCard}
+                  selectedCard={currentUser.vote}
                 />
               )}
               
@@ -118,8 +555,8 @@ const PlanningPokerApp: React.FC = () => {
                 {!isRevealed && users.every(user => user.vote !== null) && users.length > 0 && (
                   <button
                     onClick={handleReveal}
-                    className="px-8 py-3 bg-green-500 text-white rounded-lg font-bold shadow-lg 
-                              hover:bg-green-600 hover:shadow-xl transform hover:-translate-y-1 
+                    className="px-8 py-3 bg-emerald-600 text-white rounded-lg font-bold shadow-lg 
+                              hover:bg-emerald-700 hover:shadow-xl transform hover:-translate-y-1 
                               transition-all duration-200 flex items-center space-x-2"
                   >
                     <span>Reveal All Cards</span>
@@ -133,8 +570,8 @@ const PlanningPokerApp: React.FC = () => {
                 {isRevealed && (
                   <button
                     onClick={handleNewRound}
-                    className="px-8 py-3 bg-blue-500 text-white rounded-lg font-bold shadow-lg 
-                              hover:bg-blue-600 hover:shadow-xl transform hover:-translate-y-1 
+                    className="px-8 py-3 bg-indigo-700 text-white rounded-lg font-bold shadow-lg 
+                              hover:bg-indigo-800 hover:shadow-xl transform hover:-translate-y-1 
                               transition-all duration-200 flex items-center space-x-2"
                   >
                     <span>New Round</span>
@@ -146,11 +583,11 @@ const PlanningPokerApp: React.FC = () => {
               </div>
               
               {isRevealed && users.length > 0 && (
-                <div className="mt-8 bg-blue-700/50 backdrop-blur-sm rounded-lg p-6 shadow-lg border border-blue-600/50">
+                <div className="mt-8 bg-indigo-900/30 backdrop-blur-sm rounded-lg p-6 shadow-lg border border-indigo-800/50 transition-all duration-500">
                   <h3 className="text-xl font-bold mb-4">Results Summary</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="bg-blue-600/50 p-4 rounded-lg border border-blue-500/50">
-                      <div className="text-sm text-blue-200">Average</div>
+                  <div className="grid grid-cols-3 gap-4">
+                    <div className="bg-indigo-800/40 p-4 rounded-lg border border-indigo-700/50 transform transition-all duration-300 hover:scale-105 hover:bg-indigo-800/50">
+                      <div className="text-sm text-indigo-200">Average</div>
                       <div className="text-2xl font-bold">
                         {
                           (() => {
@@ -167,38 +604,8 @@ const PlanningPokerApp: React.FC = () => {
                       </div>
                     </div>
                     
-                    <div className="bg-blue-600/50 p-4 rounded-lg border border-blue-500/50">
-                      <div className="text-sm text-blue-200">Mode</div>
-                      <div className="text-2xl font-bold">
-                        {
-                          (() => {
-                            const votes = users
-                              .filter(user => user.vote !== null && user.vote !== '?')
-                              .map(user => user.vote);
-                            
-                            if (votes.length === 0) return 'N/A';
-                            
-                            const voteCount: Record<string, number> = {};
-                            let maxVote = votes[0];
-                            let maxCount = 1;
-                            
-                            votes.forEach(vote => {
-                              if (vote === null) return;
-                              voteCount[vote] = (voteCount[vote] || 0) + 1;
-                              if (voteCount[vote] > maxCount) {
-                                maxVote = vote;
-                                maxCount = voteCount[vote];
-                              }
-                            });
-                            
-                            return maxVote;
-                          })()
-                        }
-                      </div>
-                    </div>
-                    
-                    <div className="bg-blue-600/50 p-4 rounded-lg border border-blue-500/50">
-                      <div className="text-sm text-blue-200">Low</div>
+                    <div className="bg-indigo-800/40 p-4 rounded-lg border border-indigo-700/50 transform transition-all duration-300 hover:scale-105 hover:bg-indigo-800/50">
+                      <div className="text-sm text-indigo-200">Lowest</div>
                       <div className="text-2xl font-bold">
                         {
                           (() => {
@@ -214,8 +621,8 @@ const PlanningPokerApp: React.FC = () => {
                       </div>
                     </div>
                     
-                    <div className="bg-blue-600/50 p-4 rounded-lg border border-blue-500/50">
-                      <div className="text-sm text-blue-200">High</div>
+                    <div className="bg-indigo-800/40 p-4 rounded-lg border border-indigo-700/50 transform transition-all duration-300 hover:scale-105 hover:bg-indigo-800/50">
+                      <div className="text-sm text-indigo-200">Highest</div>
                       <div className="text-2xl font-bold">
                         {
                           (() => {

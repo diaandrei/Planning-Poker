@@ -2,119 +2,94 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Add custom card flip animation */
+/* Custom animations */
 @keyframes flip {
   0% {
     transform: rotateY(0deg);
   }
-  50% {
-    transform: rotateY(90deg);
+  100% {
+    transform: rotateY(180deg);
+  }
+}
+
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
   }
   100% {
-    transform: rotateY(0deg);
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-.animate-flip-card {
-  animation: flip 0.8s ease-in-out;
-}
-
-.drop-shadow-glow {
-  text-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
-}
-
-@keyframes pulse-slow {
+@keyframes pulse {
   0%,
   100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.7;
+    opacity: 0.5;
   }
 }
 
-.animate-pulse-slow {
-  animation: pulse-slow 3s ease-in-out infinite;
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
 }
 
-.shadow-glow {
-  box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+@keyframes shimmer {
+  0% {
+    background-position: -100% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
 }
 
-.stars-bg {
-  background-image: radial-gradient(
-      2px 2px at 20px 30px,
-      #eee,
-      rgba(0, 0, 0, 0)
-    ),
-    radial-gradient(2px 2px at 40px 70px, #fff, rgba(0, 0, 0, 0)),
-    radial-gradient(2px 2px at 50px 160px, #ddd, rgba(0, 0, 0, 0)),
-    radial-gradient(2px 2px at 90px 40px, #fff, rgba(0, 0, 0, 0)),
-    radial-gradient(2px 2px at 130px 80px, #fff, rgba(0, 0, 0, 0)),
-    radial-gradient(2px 2px at 160px 120px, #ddd, rgba(0, 0, 0, 0));
-  background-repeat: repeat;
-  background-size: 200px 200px;
+/* Custom utility classes */
+.rotate-y-180 {
+  transform: rotateY(180deg);
 }
 
-.bg-poker-felt {
-  background-color: #0c4a26;
-  background-image: linear-gradient(rgba(0, 50, 20, 0.1) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 50, 20, 0.1) 1px, transparent 1px);
-  background-size: 20px 20px;
+.backface-hidden {
+  backface-visibility: hidden;
 }
 
-/* Card clip design */
-.clip-design {
-  clip-path: polygon(
-    0% 0%,
-    30% 0%,
-    30% 30%,
-    0% 30%,
-    0% 70%,
-    30% 70%,
-    30% 100%,
-    70% 100%,
-    70% 70%,
-    100% 70%,
-    100% 30%,
-    70% 30%,
-    70% 0%,
-    0% 0%
-  );
-}
-
-/* Card deck styling */
-.deck-container {
-  background: linear-gradient(
-    to bottom,
-    rgba(30, 58, 138, 0.3),
-    rgba(30, 58, 138, 0.1)
-  );
-  border-radius: 1rem;
-  padding: 1.5rem;
-  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.2);
-}
-
-/* Card table container */
-.card-table-container {
-  position: relative;
+.perspective-1000 {
   perspective: 1000px;
 }
 
-.card-table-container::before {
-  content: "";
-  position: absolute;
-  inset: 10px;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(59, 130, 246, 0.1),
-    transparent 70%
-  );
-  pointer-events: none;
-  z-index: 1;
+.transform-gpu {
+  transform: translateZ(0);
+  will-change: transform;
 }
 
-/* Custom scrollbar */
+.animate-fadeIn {
+  animation: fadeIn 0.5s ease-out forwards;
+}
+
+.animate-shimmer {
+  animation: shimmer 2s infinite linear;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.05),
+    transparent
+  );
+  background-size: 200% 100%;
+}
+
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}
+
+/* Custom scrollbar for webkit browsers */
 ::-webkit-scrollbar {
   width: 8px;
 }
@@ -133,31 +108,23 @@
   background: rgba(30, 64, 175, 0.7);
 }
 
-/* Transform utilities */
-.transform {
-  transition-property: transform;
-}
-
-.backface-hidden {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.perspective-1000 {
-  perspective: 1000px;
-}
-
-/* Base styles */
+/* Global styles */
 html,
 body {
   padding: 0;
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
     Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif;
+  overflow-x: hidden;
 }
 
 html {
   @apply bg-blue-900;
+}
+
+body {
+  color: #ffffff;
+  min-height: 100vh;
 }
 
 a {
@@ -167,4 +134,69 @@ a {
 
 * {
   box-sizing: border-box;
+}
+
+/* Responsive container padding */
+@media (max-width: 640px) {
+  .container {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
+/* Glass morphism effect */
+.glass {
+  background: rgba(30, 58, 138, 0.25);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(30, 58, 138, 0.3);
+}
+
+/* Common components */
+.btn {
+  @apply px-4 py-2 rounded-lg transition-all duration-300 transform hover:-translate-y-1 flex items-center justify-center shadow-lg;
+}
+
+.btn-primary {
+  @apply bg-blue-600 hover:bg-blue-700 text-white;
+}
+
+.btn-success {
+  @apply bg-green-600 hover:bg-green-700 text-white;
+}
+
+.btn-danger {
+  @apply bg-red-600/30 hover:bg-red-600/50 text-red-100;
+}
+
+.card {
+  @apply bg-blue-800/40 backdrop-blur-sm border border-blue-700/50 rounded-xl shadow-lg transition-all duration-300;
+}
+
+/* Focus styles */
+*:focus-visible {
+  @apply outline-none ring-2 ring-blue-400 ring-opacity-75;
+}
+
+/* Improved button accessibility */
+button:focus-visible {
+  @apply outline-none ring-2 ring-blue-400 ring-opacity-75;
+}
+
+/* Card elements */
+.card-item {
+  @apply p-3 rounded-lg transition-all duration-300 transform hover:translate-y-[-2px] hover:shadow-md;
+}
+
+/* Utility classes for dark mode */
+.text-shadow {
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.text-glow {
+  text-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+}
+
+.hover-glow:hover {
+  box-shadow: 0 0 15px rgba(59, 130, 246, 0.6);
 }
