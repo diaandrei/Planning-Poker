@@ -10,6 +10,8 @@ interface VoteSummaryProps {
   onSaveEstimate: (estimate: string) => void;
 }
 
+type ConsensusResult = { value: string; isStrong: boolean } | 'N/A';
+
 const VoteSummary: React.FC<VoteSummaryProps> = ({ users, onSaveEstimate }) => {
   const validVotes = users
     .filter(user => user.vote !== null && user.vote !== '?')
@@ -39,7 +41,7 @@ const VoteSummary: React.FC<VoteSummaryProps> = ({ users, onSaveEstimate }) => {
     return acc;
   }, {});
   
-  const getConsensus = () => {
+  const getConsensus = (): ConsensusResult => {
     if (Object.keys(voteCounts).length === 0) return 'N/A';
     
     let maxCount = 0;
@@ -58,9 +60,9 @@ const VoteSummary: React.FC<VoteSummaryProps> = ({ users, onSaveEstimate }) => {
   
   const consensus = getConsensus();
   
-  const suggestedEstimate = consensus.isStrong ? 
-    consensus.value : 
-    stats.average !== 'N/A' ? stats.average : 'N/A';
+  const suggestedEstimate = typeof consensus === 'object' && consensus.isStrong
+    ? consensus.value 
+    : stats.average !== 'N/A' ? stats.average : 'N/A';
   
   const standardValues = ['1', '2', '3', '5', '8', '13', '20', '40'];
   
@@ -76,46 +78,46 @@ const VoteSummary: React.FC<VoteSummaryProps> = ({ users, onSaveEstimate }) => {
   const closestStandard = getClosestStandardValue(suggestedEstimate.toString());
   
   return (
-    <div className="bg-white rounded-lg shadow-md p-6 mt-6">
-      <h3 className="text-xl font-bold mb-4">Vote Summary</h3>
+    <div className="bg-indigo-900/30 backdrop-blur-sm rounded-lg p-6 mt-6 shadow-lg border border-indigo-800/50">
+      <h3 className="text-xl font-bold mb-4 text-white">Vote Summary</h3>
       
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <div className="bg-blue-50 p-4 rounded">
-          <div className="text-sm text-gray-600">Average</div>
-          <div className="text-2xl font-bold text-blue-700">{stats.average}</div>
+        <div className="bg-indigo-800/40 p-4 rounded-lg border border-indigo-700/50">
+          <div className="text-sm text-indigo-200">Average</div>
+          <div className="text-2xl font-bold text-white">{stats.average}</div>
         </div>
         
-        <div className="bg-blue-50 p-4 rounded">
-          <div className="text-sm text-gray-600">Consensus</div>
-          <div className="text-2xl font-bold text-blue-700">
-            {consensus.value !== 'N/A' ? consensus.value : 'None'}
+        <div className="bg-indigo-800/40 p-4 rounded-lg border border-indigo-700/50">
+          <div className="text-sm text-indigo-200">Consensus</div>
+          <div className="text-2xl font-bold text-white">
+            {typeof consensus === 'object' ? consensus.value : 'None'}
           </div>
         </div>
         
-        <div className="bg-blue-50 p-4 rounded">
-          <div className="text-sm text-gray-600">Min</div>
-          <div className="text-2xl font-bold text-blue-700">{stats.min}</div>
+        <div className="bg-indigo-800/40 p-4 rounded-lg border border-indigo-700/50">
+          <div className="text-sm text-indigo-200">Min</div>
+          <div className="text-2xl font-bold text-white">{stats.min}</div>
         </div>
         
-        <div className="bg-blue-50 p-4 rounded">
-          <div className="text-sm text-gray-600">Max</div>
-          <div className="text-2xl font-bold text-blue-700">{stats.max}</div>
+        <div className="bg-indigo-800/40 p-4 rounded-lg border border-indigo-700/50">
+          <div className="text-sm text-indigo-200">Max</div>
+          <div className="text-2xl font-bold text-white">{stats.max}</div>
         </div>
       </div>
       
-      <div className="border-t pt-4">
+      <div className="border-t border-indigo-700/50 pt-4">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="font-medium text-gray-700">Suggested estimate:</span>
+          <span className="font-medium text-indigo-200">Suggested estimate:</span>
           <div className="flex gap-2">
             {standardValues.map(value => (
               <button
                 key={value}
                 onClick={() => onSaveEstimate(value)}
                 className={`
-                  w-10 h-10 rounded flex items-center justify-center font-bold 
+                  w-10 h-10 rounded flex items-center justify-center font-bold transition-all duration-200
                   ${value === closestStandard 
-                    ? 'bg-green-600 text-white' 
-                    : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}
+                    ? 'bg-emerald-600 text-white' 
+                    : 'bg-indigo-800/50 hover:bg-indigo-700/50 text-indigo-100 border border-indigo-700/50'}
                 `}
               >
                 {value}
@@ -124,7 +126,7 @@ const VoteSummary: React.FC<VoteSummaryProps> = ({ users, onSaveEstimate }) => {
           </div>
           <button
             onClick={() => onSaveEstimate(closestStandard)}
-            className="ml-auto px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition-colors"
+            className="ml-auto px-4 py-2 bg-emerald-600 text-white rounded hover:bg-emerald-700 transition-colors"
           >
             Save Estimate
           </button>
@@ -132,19 +134,19 @@ const VoteSummary: React.FC<VoteSummaryProps> = ({ users, onSaveEstimate }) => {
       </div>
       
       <div className="mt-6">
-        <h4 className="font-medium mb-2">Vote Distribution</h4>
-        <div className="bg-gray-50 p-4 rounded">
+        <h4 className="font-medium mb-2 text-indigo-200">Vote Distribution</h4>
+        <div className="bg-indigo-800/40 p-4 rounded-lg border border-indigo-700/50">
           {Object.keys(voteCounts).length > 0 ? (
             <div className="flex flex-wrap gap-4">
               {Object.entries(voteCounts).map(([value, count]) => (
                 <div key={value} className="text-center">
-                  <div className="text-lg font-bold">{value}</div>
-                  <div className="text-sm text-gray-600">{count} vote{count !== 1 ? 's' : ''}</div>
+                  <div className="text-lg font-bold text-white">{value}</div>
+                  <div className="text-sm text-indigo-300">{count} vote{count !== 1 ? 's' : ''}</div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="text-gray-500">No valid votes available</div>
+            <div className="text-indigo-400">No valid votes available</div>
           )}
         </div>
       </div>
