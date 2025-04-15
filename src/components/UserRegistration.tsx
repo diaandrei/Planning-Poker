@@ -4,9 +4,15 @@ interface UserRegistrationProps {
   onJoin: (userName: string) => void;
   existingUsers: string[];
   roomId?: string | null;
+  disabled?: boolean;
 }
 
-const UserRegistration: React.FC<UserRegistrationProps> = ({ onJoin, existingUsers, roomId }) => {
+const UserRegistration: React.FC<UserRegistrationProps> = ({ 
+  onJoin, 
+  existingUsers, 
+  roomId,
+  disabled = false 
+}) => {
   const [userName, setUserName] = useState('');
   const [error, setError] = useState('');
   const [isJoining, setIsJoining] = useState(false);
@@ -22,6 +28,8 @@ const UserRegistration: React.FC<UserRegistrationProps> = ({ onJoin, existingUse
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (disabled) return;
     
     if (!userName.trim()) {
       setError('Please enter your name');
@@ -65,12 +73,12 @@ const UserRegistration: React.FC<UserRegistrationProps> = ({ onJoin, existingUse
               type="text"
               value={userName}
               onChange={(e) => setUserName(e.target.value)}
-              className="w-full px-4 py-3 bg-gray-900/60 border border-indigo-800/70 rounded-lg focus:outline-none 
+              className={`w-full px-4 py-3 bg-gray-900/60 border border-indigo-800/70 rounded-lg focus:outline-none 
                         focus:ring-2 focus:ring-indigo-400 text-white placeholder-indigo-300/50 shadow-inner
-                        transition-all duration-300"
+                        transition-all duration-300 ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
               placeholder="Enter your name"
               maxLength={12}
-              disabled={isJoining}
+              disabled={isJoining || disabled}
             />
             {error && (
               <p className="text-red-300 text-sm mt-2 flex items-center">
@@ -84,12 +92,12 @@ const UserRegistration: React.FC<UserRegistrationProps> = ({ onJoin, existingUse
           
           <button
             type="submit"
-            disabled={isJoining}
+            disabled={isJoining || disabled}
             className={`w-full bg-gradient-to-r from-indigo-700 to-violet-800 text-white py-3 px-4 
                       rounded-lg font-medium hover:from-indigo-800 hover:to-violet-900 
                       transition-all duration-300 shadow-lg hover:shadow-indigo-500/20
                       transform hover:-translate-y-1 flex items-center justify-center
-                      ${isJoining ? 'opacity-70 cursor-not-allowed' : ''}`}
+                      ${(isJoining || disabled) ? 'opacity-70 cursor-not-allowed' : ''}`}
           >
             {isJoining ? (
               <>

@@ -15,6 +15,12 @@ const RoomManager: React.FC<RoomManagerProps> = ({
   onCopyLink, 
   copied 
 }) => {
+  const handleLeave = () => {
+    if (window.confirm("Are you sure you want to leave this room?")) {
+      onLeaveRoom();
+    }
+  };
+
   return (
     <div className="bg-gray-900/40 backdrop-blur-sm rounded-xl p-4 shadow-lg border border-indigo-900/50 transform transition-all duration-300 hover:shadow-indigo-700/10">
       <div className="flex justify-between items-center">
@@ -57,7 +63,7 @@ const RoomManager: React.FC<RoomManagerProps> = ({
           </button>
           
           <button
-            onClick={onLeaveRoom}
+            onClick={handleLeave}
             className="px-4 py-2 bg-red-800/30 text-red-100 rounded-lg border border-red-700/30 
                       hover:bg-red-700/40 transition-all duration-200 text-sm shadow-lg
                       flex items-center transform hover:scale-105"
