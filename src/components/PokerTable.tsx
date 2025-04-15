@@ -117,7 +117,7 @@ const PokerTable: React.FC<PokerTableProps> = ({
                 <div className="mt-2 text-center min-h-[3rem]">
                   <div className="font-medium text-indigo-100 truncate w-24">{user.name}</div>
                   {user.id === currentUser && (
-                    <div className="text-xs text-indigo-300 h-5 mt-1">(You)</div>
+                    <div className="text-xs text-indigo-300 h-5">(You)</div>
                   )}
                 </div>
               </div>
