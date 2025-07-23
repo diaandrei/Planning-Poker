@@ -502,10 +502,10 @@ const PlanningPokerApp: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 to-indigo-950 py-8 text-white relative overflow-hidden flex flex-col">
+    <div className="min-h-screen bg-gradient-to-br from-gray-900 to-indigo-950 py-4 text-white relative overflow-hidden flex flex-col">
       <StarryBackground />
 
-      <div className="container mx-auto px-4 relative z-10 flex-grow flex flex-col">
+      <div className="container mx-auto px-4 relative z-10 flex-grow flex flex-col max-h-screen">
         {(isLoading || isInitializing) && (
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
             <Loading message={isInitializing ? "Initializing..." : "Loading..."} />
@@ -528,7 +528,7 @@ const PlanningPokerApp: React.FC = () => {
         )}
 
         {currentUser && !isInitializing && (
-          <div className="space-y-8 flex-grow flex flex-col">
+          <div className="space-y-4 flex-grow flex flex-col overflow-hidden">
             <RoomManager
               userName={currentUser.name}
               roomId={roomId || ''} 
@@ -538,7 +538,7 @@ const PlanningPokerApp: React.FC = () => {
             />
 
             {renderError()}
-            <div className="bg-gray-900/50 backdrop-blur-sm p-6 rounded-xl border border-indigo-900/50 shadow-xl transition-all duration-500 hover:shadow-indigo-700/10 flex-grow flex flex-col">
+            <div className="bg-gray-900/50 backdrop-blur-sm p-4 rounded-xl border border-indigo-900/50 shadow-xl transition-all duration-500 hover:shadow-indigo-700/10 flex-grow flex flex-col overflow-hidden">
               <PokerTable
                 users={users}
                 currentUser={currentUser.id}
@@ -546,7 +546,7 @@ const PlanningPokerApp: React.FC = () => {
                 animateReveal={animateReveal}
               />
 
-              <div className="mt-auto pt-8">
+              <div className="mt-auto pt-8 space-y-4">
                  {!isRevealed && (
                    <CardDeck
                      onSelectCard={handleSelectCard}
@@ -555,7 +555,7 @@ const PlanningPokerApp: React.FC = () => {
                    />
                  )}
 
-                 <div className="mt-8 flex justify-center">
+                 <div className="mt-4 flex justify-center">
                    {!isRevealed && users.every(user => user.vote !== null) && users.length > 0 && (
                      <button
                        onClick={handleReveal}
@@ -602,7 +602,7 @@ const PlanningPokerApp: React.FC = () => {
                  )}
 
                  {isRevealed && users.length > 0 && (
-                   <div className="mt-8 bg-indigo-900/30 backdrop-blur-sm rounded-lg p-6 shadow-lg border border-indigo-800/50 transition-all duration-500">
+                   <div className="mt-6 bg-indigo-900/30 backdrop-blur-sm rounded-lg p-4 shadow-lg border border-indigo-800/50 transition-all duration-500">
                      <h3 className="text-xl font-bold mb-4">Results Summary</h3>
                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                        <div className="bg-indigo-800/40 p-4 rounded-lg border border-indigo-700/50 transform transition-all duration-300 hover:scale-105 hover:bg-indigo-800/50">

@@ -8,21 +8,21 @@ interface CardDeckProps {
 
 const CardDeck: React.FC<CardDeckProps> = ({ onSelectCard, disabled = false, selectedCard }) => {
   const cardValues = ['1', '2', '3', '5', '8', '13', '20', '?', '☕'];
-  
+
   const handleCardClick = (value: string) => {
     if (disabled) return;
     onSelectCard(value);
   };
   
   return (
-    <div className="mt-10 mb-6">
-      <h3 className="text-center text-indigo-200 mb-6 font-medium text-lg">Select your estimate</h3>
-      <div className="flex flex-wrap justify-center gap-4 p-3">
+    <div className="mt-6 mb-4">
+      <h3 className="text-center text-indigo-200 mb-4 font-medium text-lg">Select your estimate</h3>
+      <div className="flex flex-wrap justify-center gap-3 p-3">
         {cardValues.map((value) => (
           <button
             key={value}
             className={`
-              w-16 h-16 rounded-lg flex items-center justify-center font-bold
+              w-14 h-14 sm:w-16 sm:h-16 rounded-lg flex items-center justify-center font-bold
               transition-all duration-300 text-xl shadow-lg transform-gpu
               ${selectedCard === value 
                 ? 'bg-gradient-to-br from-indigo-600 to-violet-700 text-white scale-110 border-2 border-indigo-400/50' 
@@ -36,7 +36,7 @@ const CardDeck: React.FC<CardDeckProps> = ({ onSelectCard, disabled = false, sel
           </button>
         ))}
       </div>
-      <div className="text-center mt-6 text-indigo-200/90 text-sm h-6">
+      <div className="text-center mt-4 text-indigo-200/90 text-sm h-6">
         {selectedCard ? `You selected: ${selectedCard}` : 'Click a card to vote'}
       </div>
     </div>

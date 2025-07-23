@@ -41,37 +41,57 @@ const PokerTable: React.FC<PokerTableProps> = ({
     return Array.from({ length: userCount }).map((_, index) => {
       const angle = (index / userCount) * Math.PI * 2;
       
-      const a = 300; 
-      const b = 180; 
+      const a = window.innerWidth < 768 ? 180 : window.innerWidth < 1200 ? 210 : 260; 
+      const b = window.innerWidth < 768 ? 115 : window.innerWidth < 1200 ? 135 : 160; 
       
       const x = Math.sin(angle) * a;
       const y = Math.cos(angle) * b;
       
-      const rotation = (angle * (180 / Math.PI)) - 90;
-      
-      return { x, y, rotation };
+      return { x, y };
     });
   };
   
   const positions = getOvalPositions(users.length);
+
+  const getTableDimensions = () => {
+    if (window.innerWidth < 768) {
+      return { width: '400px', height: '260px' };
+    } else if (window.innerWidth < 1200) {
+      return { width: '480px', height: '300px' };
+    } else {
+      return { width: '560px', height: '360px' };
+    }
+  };
+  
+  const { width: tableWidth, height: tableHeight } = getTableDimensions();
+  
+  const getMinHeight = () => {
+    if (window.innerWidth < 768) {
+      return '350px'; 
+    } else if (window.innerWidth < 1200) {
+      return '370px';
+    } else {
+      return '420px';
+    }
+  };
   
   return (
-    <div className="rounded-xl overflow-hidden">
-      <div className="mb-10 flex justify-between items-center">
-        <h2 className="text-2xl font-bold text-white">Planning Poker</h2>
+    <div className="rounded-xl overflow-visible flex-1 flex flex-col">
+      <div className="mb-3 sm:mb-4 lg:mb-6 flex flex-col sm:flex-row justify-between items-center gap-2 flex-shrink-0">
+        <h2 className="text-xl sm:text-2xl font-bold text-white">Planning Poker</h2>
         
         <div className="flex items-center gap-4">
           {isRevealed && average !== null && (
-            <div className="text-lg">
+            <div className="text-sm sm:text-lg">
               <span className="text-indigo-200">Average:</span> 
               <span className="font-bold ml-1 text-white">{average}</span>
             </div>
           )}
           
           {allVoted && !isRevealed && (
-            <div className="flex items-center text-indigo-200">
+            <div className="flex items-center text-indigo-200 text-sm sm:text-base">
               <span>All votes are in!</span>
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 ml-2" viewBox="0 0 20 20" fill="currentColor">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 sm:h-5 sm:w-5 ml-2" viewBox="0 0 20 20" fill="currentColor">
                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
               </svg>
             </div>
@@ -79,20 +99,21 @@ const PokerTable: React.FC<PokerTableProps> = ({
         </div>
       </div>
       
-      <div className="relative mx-auto mb-12" style={{ minHeight: users.length > 0 ? '450px' : '200px' }}>
-        {/* Oval table */}
+      <div 
+        className="relative mx-auto flex-1 flex items-center justify-center px-4 py-2" 
+        style={{ minHeight: users.length > 0 ? getMinHeight() : '180px' }}
+      >
         <div 
           className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-indigo-800/50"
           style={{ 
-            width: '560px',
-            height: '360px',
+            width: tableWidth,
+            height: tableHeight,
             background: 'radial-gradient(ellipse, rgba(49, 46, 129, 0.3) 0%, rgba(67, 56, 202, 0.2) 70%, rgba(79, 70, 229, 0.1) 100%)',
             boxShadow: '0 0 40px rgba(67, 56, 202, 0.15)',
             borderRadius: '50%'
           }}
         />
         
-        {/* Cards around the table */}
         {users.map((user, index) => {
           const position = positions[index];
           
@@ -125,7 +146,6 @@ const PokerTable: React.FC<PokerTableProps> = ({
           );
         })}
         
-        {/* Show message when no users */}
         {users.length === 0 && (
           <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center text-indigo-200">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-12 w-12 mx-auto mb-4 opacity-70" fill="none" viewBox="0 0 24 24" stroke="currentColor">
