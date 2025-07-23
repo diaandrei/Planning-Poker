@@ -16,9 +16,7 @@ const RoomManager: React.FC<RoomManagerProps> = ({
   copied 
 }) => {
   const handleLeave = () => {
-    if (window.confirm("Are you sure you want to leave this room?")) {
-      onLeaveRoom();
-    }
+    onLeaveRoom();
   };
 
   return (
@@ -38,6 +36,21 @@ const RoomManager: React.FC<RoomManagerProps> = ({
         </div>
         
         <div className="flex gap-3">
+          <a
+            href="https://buymeacoffee.com/andreid"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-4 py-2 bg-purple-900/60 text-purple-100 rounded-lg border border-purple-800/50 
+                      hover:bg-purple-800/80 transition-all duration-200 text-sm 
+                      shadow-lg flex items-center transform hover:scale-105 group"
+            title="Support the Developer"
+          >
+            <svg className="h-4 w-4 mr-1 group-hover:animate-bounce" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M20.216 6.415l-.132-.666c-.119-.598-.388-1.163-.766-1.68a4.178 4.178 0 0 0-1.348-1.166c-.538-.288-1.122-.461-1.732-.461-.92 0-1.797.353-2.437 1.051-.64-.698-1.517-1.051-2.437-1.051-.61 0-1.194.173-1.732.461a4.178 4.178 0 0 0-1.348 1.166 4.6 4.6 0 0 0-.766 1.68l-.132.666a75.88 75.88 0 0 0 0 11.17l.132.666c.119.598.388 1.163.766 1.68.347.517.798.95 1.348 1.166.538.288 1.122.461 1.732.461.92 0 1.797-.353 2.437-1.051.64.698 1.517 1.051 2.437 1.051.61 0 1.194-.173 1.732-.461a4.178 4.178 0 0 0 1.348-1.166c.378-.517.647-1.082.766-1.68l.132-.666a75.88 75.88 0 0 0 0-11.17zM12 18.318c-.949-.318-1.944-.71-2.982-1.234-1.038-.524-2.07-1.15-3.096-1.896a15.51 15.51 0 0 1-2.982-2.727A8.918 8.918 0 0 1 1.7 9.5c0-.9.2-1.764.589-2.539a6.505 6.505 0 0 1 1.651-2.022c.7-.582 1.545-.964 2.46-1.11a6.257 6.257 0 0 1 2.7.164c.9.246 1.738.7 2.438 1.32a6.257 6.257 0 0 1 2.438-1.32 6.257 6.257 0 0 1 2.7-.164c.915.146 1.76.528 2.46 1.11a6.505 6.505 0 0 1 1.651 2.022c.389.775.589 1.639.589 2.539 0 1.068-.35 2.074-1.04 2.961a15.51 15.51 0 0 1-2.982 2.727c-1.026.746-2.058 1.372-3.096 1.896C13.944 17.608 12.949 18 12 18.318z"/>
+            </svg>
+            ☕ Support
+          </a>
+          
           <button
             onClick={onCopyLink}
             className="px-4 py-2 bg-indigo-900/60 text-indigo-100 rounded-lg border border-indigo-800/50 

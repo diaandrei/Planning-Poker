@@ -20,7 +20,6 @@ const Card: React.FC<CardProps> = ({
   const [isFlipping, setIsFlipping] = useState(false);
   const [showFront, setShowFront] = useState(!isRevealed);
   
-  // Handle the animation when cards are revealed
   useEffect(() => {
     if (animateReveal) {
       setIsFlipping(true);
@@ -32,7 +31,12 @@ const Card: React.FC<CardProps> = ({
     }
   }, [animateReveal]);
   
-  // Get user's initials
+  useEffect(() => {
+    if (!animateReveal) {
+      setShowFront(!isRevealed);
+    }
+  }, [isRevealed, animateReveal]);
+  
   const getInitials = (name: string) => {
     if (!name) return '';
     
@@ -46,7 +50,6 @@ const Card: React.FC<CardProps> = ({
 
   const initials = getInitials(userName);
   
-  // Card is face down unless revealed
   const isFaceDown = value !== null && !isRevealed && showFront;
   
   const [shine, setShine] = useState({ x: 0, y: 0, opacity: 0 });
@@ -89,8 +92,8 @@ const Card: React.FC<CardProps> = ({
         transformStyle: 'preserve-3d',
         backfaceVisibility: 'hidden',
       }}
+      data-revealed={isRevealed}
     >
-      {/* Card shine effect */}
       <div 
         className="absolute inset-0 bg-gradient-to-br from-white to-transparent rounded-xl transition-opacity duration-200 pointer-events-none"
         style={{
@@ -110,13 +113,11 @@ const Card: React.FC<CardProps> = ({
         <>
           <div className="text-indigo-200/80 text-xs mb-1">{initials}</div>
           <div className="font-bold text-4xl text-white">{value}</div>
-          {/* Card decorations */}
           <div className="absolute top-1 left-1 text-xs text-indigo-300/60">{value}</div>
           <div className="absolute bottom-1 right-1 text-xs text-indigo-300/60 rotate-180">{value}</div>
         </>
       )}
       
-      {/* Selected indicator */}
       {isSelected && !isFaceDown && (
         <div className="absolute bottom-1 left-1/2 transform -translate-x-1/2 w-4 h-1 bg-indigo-400 rounded-full"></div>
       )}

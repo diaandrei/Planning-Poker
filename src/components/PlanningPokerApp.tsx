@@ -15,22 +15,8 @@ interface User {
   lastUpdated: number;
 }
 
-interface Room {
-  id: string;
-  users: User[];
-  isRevealed: boolean;
-  lastUpdated: string | number;
-}
-
-interface ApiResponse<T> {
-  success?: boolean;
-  message?: string;
-  error?: string;
-  [key: string]: unknown;
-}
-
-const API_BASE_URL = "http://localhost:3001";
-const WS_URL = "ws://localhost:3001";
+const API_BASE_URL = "https://planning-poker-server-h0axhjc3cydqf2cn.uksouth-01.azurewebsites.net";
+const WS_URL = "wss://planning-poker-server-h0axhjc3cydqf2cn.uksouth-01.azurewebsites.net";
 const PING_INTERVAL = 30000; 
 
 const PlanningPokerApp: React.FC = () => {
@@ -47,13 +33,14 @@ const PlanningPokerApp: React.FC = () => {
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
+  const [isInitializing, setIsInitializing] = useState(true);
   const [apiError, setApiError] = useState<string | null>(null);
 
   const webSocketRef = useRef<WebSocket | null>(null);
   const isVotingRef = useRef(false);
   const pingIntervalRef = useRef<number | null>(null);
 
-  const sendWebSocketMessage = useCallback((type: string, payload: any) => {
+  const sendWebSocketMessage = useCallback((type: string, payload: Record<string, unknown>) => {
     if (webSocketRef.current && webSocketRef.current.readyState === WebSocket.OPEN) {
       webSocketRef.current.send(JSON.stringify({
         type,
@@ -85,18 +72,15 @@ const PlanningPokerApp: React.FC = () => {
 
   const connectWebSocket = useCallback(() => {
     if (webSocketRef.current?.readyState === WebSocket.OPEN) {
-      console.log("WebSocket already connected, skipping connection");
       return;
     }
 
     try {
       setIsLoading(true);
-      console.log(`Connecting to WebSocket at ${WS_URL}`);
 
       const socket = new WebSocket(WS_URL);
 
       socket.onopen = () => {
-        console.log("WebSocket connected successfully");
         webSocketRef.current = socket;
         setIsConnected(true);
         setConnectionError(null);
@@ -112,106 +96,102 @@ const PlanningPokerApp: React.FC = () => {
       socket.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          console.log("Received message:", data);
 
           switch (data.type) {
             case 'roomData':
             case 'roomUpdated':
               if (data.payload && data.payload.id === roomId) {
                 const updatedRoom = data.payload;
+                
+                const newIsRevealed = !!updatedRoom.isRevealed;
+                
                 setUsers(updatedRoom.users || []);
-                setIsRevealed(!!updatedRoom.isRevealed);
-                if (currentUser) {
+                setIsRevealed(newIsRevealed);
+                
+                if (newIsRevealed && !isRevealed) {
+                  setAnimateReveal(true);
+                  setTimeout(() => setAnimateReveal(false), 1000);
+                }
+                
+                if (currentUser && !isVotingRef.current) {
                   const updatedCurrentUser = updatedRoom.users?.find((u: User) => u.id === currentUser.id);
-                  if (updatedCurrentUser && !isVotingRef.current && JSON.stringify(updatedCurrentUser) !== JSON.stringify(currentUser)) {
-                    console.log("Updating current user from WebSocket message");
-                    setCurrentUser(updatedCurrentUser);
+                  if (updatedCurrentUser) {
+                    const hasChanged = JSON.stringify(updatedCurrentUser) !== JSON.stringify(currentUser);
+                    if (hasChanged) {
+                      setCurrentUser(updatedCurrentUser);
+                    }
                   }
                 }
               }
               break;
             case 'error':
-              console.error("WebSocket error:", data.message);
               setApiError(data.message);
               break;
             case 'pong':
               break;
             default:
-              console.log("Unknown message type:", data.type);
+              break;
           }
-        } catch (error) {
-          console.error("Error parsing WebSocket message:", error);
+        } catch {
         }
       };
 
       socket.onclose = (event) => {
-        console.log("WebSocket connection closed", event);
         setIsConnected(false);
+        webSocketRef.current = null;
 
         if (!event.wasClean) {
           setTimeout(() => {
-            console.log("Attempting to reconnect WebSocket...");
-            connectWebSocket();
+            if (!webSocketRef.current || webSocketRef.current.readyState !== WebSocket.OPEN) {
+              connectWebSocket();
+            }
           }, 3000);
         }
       };
 
-      socket.onerror = (error) => {
-        console.error("WebSocket error:", error);
+      socket.onerror = () => {
         setConnectionError("Connection failed. Please try again later.");
         setIsConnected(false);
         setIsLoading(false);
       };
-    } catch (error) {
-      console.error("Error setting up WebSocket:", error);
-      if (error instanceof Error) {
-        setConnectionError(`Connection failed: ${error.message}`);
-      } else {
-        setConnectionError("Connection failed: Unknown error");
-      }
+    } catch {
+      setConnectionError("Connection failed: Unknown error");
       setIsConnected(false);
       setIsLoading(false);
     }
-  }, [roomId, setupPingInterval, sendWebSocketMessage, WS_URL]);
+  }, [roomId, currentUser, isRevealed, setupPingInterval, sendWebSocketMessage]);
 
   const testConnection = useCallback(async () => {
     try {
       setIsLoading(true);
       setApiError(null);
 
-      const response = await axios.get(`${API_BASE_URL}/api/test`);
-      console.log("Test response:", response.data);
-
+      await axios.get(`${API_BASE_URL}/api/test`);
       setIsLoading(false);
       return true;
-    } catch (error) {
-      console.error("Test error:", error);
+    } catch {
       setApiError("Could not connect to server. Please try again later.");
       setIsLoading(false);
       return false;
     }
-  }, [API_BASE_URL]); 
+  }, []); 
 
-  // *** MODIFIED HERE: Removed currentUser dependency ***
   const fetchRoom = useCallback(async () => {
     if (!roomId) return;
 
     try {
       setIsLoading(true);
-      console.log(`Workspaceing room data for ${roomId}`);
 
       const response = await axios.get(`${API_BASE_URL}/api/getRoom/${roomId}`);
       const room = response.data;
 
       if (room) {
-        console.log("Room data received:", room);
         setIsRevealed(!!room.isRevealed);
         setUsers(room.users || []);
 
         if (currentUser) {
           const updatedCurrentUser = room.users?.find((u: User) => u.id === currentUser.id);
           if (updatedCurrentUser && !isVotingRef.current && JSON.stringify(updatedCurrentUser) !== JSON.stringify(currentUser)) {
-            console.log("Updating current user from fetched room data");
             setCurrentUser(updatedCurrentUser);
           }
         }
@@ -220,19 +200,16 @@ const PlanningPokerApp: React.FC = () => {
       setIsLoading(false);
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 404) {
-        console.log(`Room ${roomId} not found on backend (normal for new room).`);
       } else {
-        console.error("Error fetching room:", error);
         setApiError("Failed to load room data. Please try again.");
       }
       setIsLoading(false);
     }
-  }, [roomId, API_BASE_URL]); 
+  }, [roomId, currentUser]); 
 
   useEffect(() => {
     return () => {
       if (webSocketRef.current) {
-        console.log("Closing WebSocket connection on unmount.");
         webSocketRef.current.close();
         webSocketRef.current = null;
       }
@@ -246,25 +223,27 @@ const PlanningPokerApp: React.FC = () => {
 
   useEffect(() => {
     if (roomId) {
-      console.log("Room ID set or changed, initializing connection and fetching room data.");
-      testConnection().then(success => {
+      const initializeRoom = async () => {
+        setIsInitializing(true);
+        const success = await testConnection();
         if (success) {
           connectWebSocket();
-          fetchRoom(); 
+          await fetchRoom(); 
         }
-      });
+        setIsInitializing(false);
+      };
+      initializeRoom();
+    } else {
+      setIsInitializing(false);
     }
-  }, [roomId, testConnection]); 
+  }, [roomId]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlRoomId = params.get('room');
 
     if (urlRoomId) {
-      if (roomId !== urlRoomId) {
-         console.log(`Setting room ID from URL: ${urlRoomId}`);
-         setRoomId(urlRoomId);
-      }
+      setRoomId(urlRoomId);
 
       const savedUserId = localStorage.getItem(`poker_user_id_${urlRoomId}`);
       if (savedUserId) {
@@ -272,12 +251,8 @@ const PlanningPokerApp: React.FC = () => {
         if (savedUserData) {
           try {
              const parsedUser = JSON.parse(savedUserData);
-             if (!currentUser || JSON.stringify(currentUser) !== JSON.stringify(parsedUser)) {
-                 console.log(`Setting current user from local storage: ${parsedUser.name}`);
-                 setCurrentUser(parsedUser);
-             }
-          } catch (e) {
-            console.error("Error parsing saved user data:", e);
+             setCurrentUser(parsedUser);
+          } catch {
             localStorage.removeItem(`poker_user_${savedUserId}`);
             localStorage.removeItem(`poker_user_id_${urlRoomId}`);
           }
@@ -285,12 +260,13 @@ const PlanningPokerApp: React.FC = () => {
            localStorage.removeItem(`poker_user_id_${urlRoomId}`);
         }
       }
+    } else {
+      setIsInitializing(false);
     }
-  }, []); 
+  }, []);
 
   useEffect(() => {
     if (currentUser && roomId) {
-      console.log(`Saving user ${currentUser.id} for room ${roomId} to local storage.`);
       localStorage.setItem(`poker_user_${currentUser.id}`, JSON.stringify(currentUser));
       localStorage.setItem(`poker_user_id_${roomId}`, currentUser.id);
     }
@@ -302,7 +278,6 @@ const PlanningPokerApp: React.FC = () => {
 
   const createRoom = useCallback(async () => {
     const newRoomId = generateId();
-    console.log(`Creating new room: ${newRoomId}`);
     setRoomId(newRoomId); 
 
     const url = new URL(window.location.href);
@@ -331,11 +306,8 @@ const PlanningPokerApp: React.FC = () => {
 
       let targetRoomId = roomId;
       if (!targetRoomId) {
-        console.log("No room ID found, creating a new one.");
         targetRoomId = await createRoom(); 
       } else {
-         console.log(`Joining existing room ${targetRoomId} as ${userName}`);
-
          if (isConnected && webSocketRef.current?.readyState === WebSocket.OPEN) {
              sendWebSocketMessage('join', {
                  roomId: targetRoomId,
@@ -347,13 +319,8 @@ const PlanningPokerApp: React.FC = () => {
       }
 
       setIsLoading(false);
-    } catch (error) {
-      console.error("Error joining room:", error);
-      if (error instanceof Error) {
-        setApiError(`Failed to join room: ${error.message}`);
-      } else {
-        setApiError("Failed to join room. Please try again.");
-      }
+    } catch {
+      setApiError("Failed to join room. Please try again.");
       setCurrentUser(null); 
       setIsLoading(false);
     }
@@ -366,7 +333,6 @@ const PlanningPokerApp: React.FC = () => {
     const leaveRoom = async () => {
       try {
         setIsLoading(true);
-        console.log(`Leaving room ${roomId}`);
 
         sendWebSocketMessage('leave', {
           roomId,
@@ -394,8 +360,7 @@ const PlanningPokerApp: React.FC = () => {
         window.history.replaceState({}, '', url.toString());
 
         setIsLoading(false);
-      } catch (error) {
-        console.error("Error leaving room:", error);
+      } catch {
         setApiError("Failed to leave room. Please try refreshing the page.");
         setIsLoading(false);
       }
@@ -408,28 +373,27 @@ const PlanningPokerApp: React.FC = () => {
 
   const handleSelectCard = useCallback((value: string) => {
     if (!currentUser || !roomId) {
-       console.warn("Cannot vote: No current user or room ID.");
        return;
     }
     if (isSelectingCard || isRevealed || !isConnected) {
-      console.warn("Cannot vote: Action in progress, cards revealed, or disconnected.");
+      return;
+    }
+
+    if (isVotingRef.current) {
       return;
     }
 
     isVotingRef.current = true;
     setIsSelectingCard(true);
 
-    const updatedUser: User = {
-      ...currentUser,
-      vote: value,
-      lastUpdated: Date.now()
-    };
-    setCurrentUser(updatedUser);
-    setUsers(prevUsers =>
-      prevUsers.map(user =>
-        user.id === currentUser.id ? updatedUser : user
-      )
-    );
+    setCurrentUser(prevUser => {
+      if (!prevUser) return null;
+      return {
+        ...prevUser,
+        vote: value,
+        lastUpdated: Date.now()
+      };
+    });
 
     const success = sendWebSocketMessage('vote', {
       roomId,
@@ -437,23 +401,22 @@ const PlanningPokerApp: React.FC = () => {
       vote: value
     });
 
-    if (success) {
-      console.log(`Vote ${value} sent successfully via WebSocket`);
-    } else {
-      console.error("Failed to send vote via WebSocket.");
+    if (!success) {
       setApiError("Failed to submit vote. Connection issue?");
-      setCurrentUser(prevUser => prevUser ? { ...prevUser, vote: currentUser.vote } : null);
-      setUsers(prevUsers =>
-        prevUsers.map(user =>
-          user.id === currentUser.id ? { ...user, vote: currentUser.vote } : user 
-        )
-      );
+      setCurrentUser(prevUser => {
+        if (!prevUser) return null;
+        return {
+          ...prevUser,
+          vote: currentUser.vote,
+          lastUpdated: Date.now()
+        };
+      });
     }
 
     setTimeout(() => {
       isVotingRef.current = false;
       setIsSelectingCard(false);
-    }, 300); 
+    }, 500);
 
   }, [currentUser, roomId, isSelectingCard, isRevealed, isConnected, sendWebSocketMessage]);
 
@@ -464,22 +427,16 @@ const PlanningPokerApp: React.FC = () => {
 
     const success = sendWebSocketMessage('revealCards', { roomId });
 
-    if (success) {
-        console.log("Reveal cards message sent successfully.");
-    } else {
-        console.error("Failed to send reveal cards message.");
+    if (!success) {
         setApiError("Failed to reveal cards. Connection issue?");
         setAnimateReveal(false);
     }
 
     setTimeout(() => {
-      if (animateReveal) { 
-        setAnimateReveal(false);
-        console.warn("Resetting reveal animation via timeout (WS message might have been missed).");
-      }
+      setAnimateReveal(false);
     }, 1500);
 
-  }, [roomId, isConnected, sendWebSocketMessage, animateReveal]); 
+  }, [roomId, isConnected, sendWebSocketMessage]); 
 
   const handleNewRound = useCallback(() => {
     if (!roomId || !isConnected) return;
@@ -488,10 +445,7 @@ const PlanningPokerApp: React.FC = () => {
 
     const success = sendWebSocketMessage('newRound', { roomId });
 
-     if (success) {
-        console.log("New round message sent successfully.");
-    } else {
-        console.error("Failed to send new round message.");
+     if (!success) {
         setApiError("Failed to start new round. Connection issue?");
     }
 
@@ -506,15 +460,24 @@ const PlanningPokerApp: React.FC = () => {
     navigator.clipboard.writeText(link).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    }).catch(err => {
-       console.error('Failed to copy room link: ', err);
+    }).catch(() => {
        setApiError("Could not copy link to clipboard.");
     });
   }, [roomId]);
 
-  useEffect(() => {
+  const clearApiError = useCallback(() => {
     setApiError(null);
-  }, [roomId, currentUser]); 
+  }, []);
+
+  useEffect(() => {
+    if (roomId || currentUser) {
+      const timer = setTimeout(() => {
+        clearApiError();
+      }, 100);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [roomId, currentUser, clearApiError]); 
 
   const renderError = () => {
     if (!apiError) return null;
@@ -526,13 +489,10 @@ const PlanningPokerApp: React.FC = () => {
           onRetry={() => {
             setApiError(null);
             if (!isConnected) {
-              console.log("Retrying connection...");
               connectWebSocket();
             } else if (roomId && currentUser) {
-              console.log("Retrying fetch room data...");
               fetchRoom();
             } else {
-               console.log("Retrying test connection...");
                testConnection();
             }
           }}
@@ -546,13 +506,13 @@ const PlanningPokerApp: React.FC = () => {
       <StarryBackground />
 
       <div className="container mx-auto px-4 relative z-10 flex-grow flex flex-col">
-        {isLoading && (
+        {(isLoading || isInitializing) && (
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50">
-            <Loading message="Loading..." />
+            <Loading message={isInitializing ? "Initializing..." : "Loading..."} />
           </div>
         )}
 
-        {!currentUser ? (
+        {!currentUser && !isInitializing && (
           <div className="max-w-md mx-auto my-auto">
             <h1 className="text-4xl font-bold text-center mb-12 text-white drop-shadow-lg">
               Planning Poker
@@ -565,7 +525,9 @@ const PlanningPokerApp: React.FC = () => {
               disabled={isLoading}
             />
           </div>
-        ) : (
+        )}
+
+        {currentUser && !isInitializing && (
           <div className="space-y-8 flex-grow flex flex-col">
             <RoomManager
               userName={currentUser.name}
@@ -649,7 +611,7 @@ const PlanningPokerApp: React.FC = () => {
                            {(() => {
                              const numericVotes = users
                                .map(user => user.vote)
-                               .filter((vote): vote is string => vote !== null && vote !== '?' && !isNaN(Number(vote)))
+                               .filter((vote): vote is string => vote !== null && vote !== '?' && vote !== '☕' && !isNaN(Number(vote)))
                                .map(Number);
 
                              if (numericVotes.length === 0) return 'N/A';
@@ -664,7 +626,7 @@ const PlanningPokerApp: React.FC = () => {
                            {(() => {
                              const numericVotes = users
                                .map(user => user.vote)
-                               .filter((vote): vote is string => vote !== null && vote !== '?' && !isNaN(Number(vote)))
+                               .filter((vote): vote is string => vote !== null && vote !== '?' && vote !== '☕' && !isNaN(Number(vote)))
                                .map(Number);
 
                              if (numericVotes.length === 0) return 'N/A';
@@ -678,7 +640,7 @@ const PlanningPokerApp: React.FC = () => {
                            {(() => {
                              const numericVotes = users
                                .map(user => user.vote)
-                               .filter((vote): vote is string => vote !== null && vote !== '?' && !isNaN(Number(vote)))
+                               .filter((vote): vote is string => vote !== null && vote !== '?' && vote !== '☕' && !isNaN(Number(vote)))
                                .map(Number);
 
                              if (numericVotes.length === 0) return 'N/A';

@@ -7,7 +7,7 @@ interface CardDeckProps {
 }
 
 const CardDeck: React.FC<CardDeckProps> = ({ onSelectCard, disabled = false, selectedCard }) => {
-  const cardValues = ['0', '1', '2', '3', '5', '8', '13', '20', '40', '100', '?'];
+  const cardValues = ['1', '2', '3', '5', '8', '13', '20', '?', '☕'];
   
   const handleCardClick = (value: string) => {
     if (disabled) return;
