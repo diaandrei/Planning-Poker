@@ -6,22 +6,25 @@ interface RoomManagerProps {
   onLeaveRoom: () => void;
   onCopyLink: () => void;
   copied: boolean;
+  isSpectator?: boolean;
+  onToggleRole?: () => void;
+  isTogglingRole?: boolean;
 }
 
-const RoomManager: React.FC<RoomManagerProps> = ({ 
-  userName, 
-  roomId, 
-  onLeaveRoom, 
-  onCopyLink, 
-  copied 
+const RoomManager: React.FC<RoomManagerProps> = ({
+  userName,
+  roomId,
+  onLeaveRoom,
+  onCopyLink,
+  copied,
+  isSpectator = false,
+  onToggleRole,
+  isTogglingRole = false,
 }) => {
-  const handleLeave = () => {
-    onLeaveRoom();
-  };
-
   return (
-    <div className="bg-gray-900/40 backdrop-blur-sm rounded-xl p-4 shadow-lg border border-indigo-900/50 transform transition-all duration-300 hover:shadow-indigo-700/10">
+    <div className="bg-gray-900/40 backdrop-blur-sm rounded-xl p-4 shadow-lg border border-indigo-900/50">
       <div className="flex justify-between items-center">
+        {/* Left: room info */}
         <div>
           <h3 className="text-lg font-semibold text-white flex items-center">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2 text-indigo-300" viewBox="0 0 20 20" fill="currentColor">
@@ -30,18 +33,64 @@ const RoomManager: React.FC<RoomManagerProps> = ({
             </svg>
             Room: <span className="ml-1 text-indigo-200 font-mono">{roomId.substring(0, 8)}</span>
           </h3>
-          <p className="text-sm text-indigo-300 mt-1">
+          <p className="text-sm text-indigo-300 mt-1 flex items-center gap-2">
             Logged in as: <span className="font-medium text-indigo-100">{userName}</span>
+            {isSpectator && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-900/60 border border-indigo-700/50 text-indigo-300 text-xs">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" viewBox="0 0 20 20" fill="currentColor">
+                  <path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/>
+                  <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd"/>
+                </svg>
+                Spectator
+              </span>
+            )}
           </p>
         </div>
-        
-        <div className="flex gap-3">
+
+        {/* Right: action buttons */}
+        <div className="flex gap-3 items-center">
+
+          {/* Spectate / Join as Player toggle — left of Support */}
+          {onToggleRole && (
+            <button
+              onClick={onToggleRole}
+              disabled={isTogglingRole}
+              className={`
+                px-4 py-2 rounded-lg border text-sm shadow-lg flex items-center gap-1.5
+                transition-all duration-200 transform hover:scale-105
+                disabled:opacity-50 disabled:cursor-not-allowed
+                ${isSpectator
+                  ? 'bg-indigo-700/70 text-indigo-100 border-indigo-600/60 hover:bg-indigo-600/80'
+                  : 'bg-gray-800/50 text-indigo-300 border-indigo-800/40 hover:bg-indigo-900/60 hover:text-indigo-100'
+                }
+              `}
+            >
+              {isSpectator ? (
+                <>
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v2H7a1 1 0 100 2h2v2a1 1 0 102 0v-2h2a1 1 0 100-2h-2V7z" clipRule="evenodd" />
+                  </svg>
+                  Join as Player
+                </>
+              ) : (
+                <>
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/>
+                    <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd"/>
+                  </svg>
+                  Spectate
+                </>
+              )}
+            </button>
+          )}
+
+          {/* Support */}
           <a
             href="https://buymeacoffee.com/andreid"
             target="_blank"
             rel="noopener noreferrer"
-            className="px-4 py-2 bg-purple-900/60 text-purple-100 rounded-lg border border-purple-800/50 
-                      hover:bg-purple-800/80 transition-all duration-200 text-sm 
+            className="px-4 py-2 bg-purple-900/60 text-purple-100 rounded-lg border border-purple-800/50
+                      hover:bg-purple-800/80 transition-all duration-200 text-sm
                       shadow-lg flex items-center transform hover:scale-105 group"
             title="Support the Developer"
           >
@@ -50,11 +99,12 @@ const RoomManager: React.FC<RoomManagerProps> = ({
             </svg>
             ☕ Support
           </a>
-          
+
+          {/* Copy link */}
           <button
             onClick={onCopyLink}
-            className="px-4 py-2 bg-indigo-900/60 text-indigo-100 rounded-lg border border-indigo-800/50 
-                      hover:bg-indigo-800/80 transition-all duration-200 text-sm 
+            className="px-4 py-2 bg-indigo-900/60 text-indigo-100 rounded-lg border border-indigo-800/50
+                      hover:bg-indigo-800/80 transition-all duration-200 text-sm
                       shadow-lg flex items-center transform hover:scale-105"
           >
             {copied ? (
@@ -74,10 +124,11 @@ const RoomManager: React.FC<RoomManagerProps> = ({
               </>
             )}
           </button>
-          
+
+          {/* Leave */}
           <button
-            onClick={handleLeave}
-            className="px-4 py-2 bg-red-800/30 text-red-100 rounded-lg border border-red-700/30 
+            onClick={onLeaveRoom}
+            className="px-4 py-2 bg-red-800/30 text-red-100 rounded-lg border border-red-700/30
                       hover:bg-red-700/40 transition-all duration-200 text-sm shadow-lg
                       flex items-center transform hover:scale-105"
           >

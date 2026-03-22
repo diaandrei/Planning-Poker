@@ -4,6 +4,7 @@ interface User {
   id: string;
   name: string;
   vote: string | null;
+  isSpectator?: boolean;
   joinedAt: number;
 }
 
@@ -14,23 +15,19 @@ interface PokerTableProps {
   animateReveal?: boolean;
 }
 
-// All layout constants are fixed — nothing changes at runtime
+// Fixed layout constants — nothing ever changes at runtime
 const CARD_W = 80;
 const CARD_H = 112;
 const NAME_H = 40;
-const SLOT_H = CARD_H + NAME_H; // 152
+const SLOT_H = CARD_H + NAME_H;
 
-// Table ellipse
 const TABLE_W = 620;
 const TABLE_H = 260;
 
-// Orbit: cards sit just outside the table rim
-const RX = TABLE_W / 2 + CARD_W * 0.72; // ~368
-const RY = TABLE_H / 2 + CARD_H * 0.72; // ~211
+const RX = TABLE_W / 2 + CARD_W * 0.72;
+const RY = TABLE_H / 2 + CARD_H * 0.72;
 
-// Canvas: enough room for cards above + below + a bit of breathing room
-const CANVAS_H = TABLE_H + SLOT_H * 2 + 40; // 604
-const CX = 0; // we'll use % positioning via transform
+const CANVAS_H = TABLE_H + SLOT_H * 2 + 40;
 const CY = CANVAS_H / 2;
 
 const PokerTable: React.FC<PokerTableProps> = ({
@@ -39,22 +36,24 @@ const PokerTable: React.FC<PokerTableProps> = ({
   isRevealed,
   animateReveal = false,
 }) => {
+  const players   = users.filter(u => !u.isSpectator);
+  const spectators = users.filter(u => u.isSpectator);
+
   const calculateAverage = () => {
     if (!isRevealed) return null;
-    const numeric = users
+    const numeric = players
       .filter(u => u.vote !== null && u.vote !== '?' && u.vote !== '☕' && !isNaN(Number(u.vote)))
       .map(u => Number(u.vote));
     if (numeric.length === 0) return 'N/A';
     return (numeric.reduce((a, b) => a + b, 0) / numeric.length).toFixed(1);
   };
 
-  const average = calculateAverage();
-  const votedCount = users.filter(u => u.vote !== null).length;
-  const allVoted = users.length > 0 && votedCount === users.length;
+  const average    = calculateAverage();
+  const votedCount = players.filter(u => u.vote !== null).length;
+  const allVoted   = players.length > 0 && votedCount === players.length;
 
-  // Positions relative to canvas center (50%, CY)
-  const positions = Array.from({ length: users.length }).map((_, i) => {
-    const angle = (i / users.length) * Math.PI * 2 - Math.PI / 2;
+  const positions = Array.from({ length: players.length }).map((_, i) => {
+    const angle = (i / players.length) * Math.PI * 2 - Math.PI / 2;
     return {
       x: Math.cos(angle) * RX,
       y: CY + Math.sin(angle) * RY,
@@ -63,7 +62,7 @@ const PokerTable: React.FC<PokerTableProps> = ({
 
   return (
     <div className="w-full flex flex-col">
-      {/* Status pill — fixed height, flex-shrink-0 */}
+      {/* Status pill */}
       <div className="flex justify-center mb-4 flex-shrink-0" style={{ height: 44 }}>
         <div className={`
           inline-flex items-center gap-2.5 px-6 py-2 rounded-full font-semibold border transition-colors duration-300
@@ -84,35 +83,31 @@ const PokerTable: React.FC<PokerTableProps> = ({
           ) : (
             <>
               <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${votedCount > 0 ? 'bg-indigo-400' : 'bg-gray-600'}`} />
-              {users.length === 0 ? 'Waiting for players' : `${votedCount} / ${users.length} voted`}
+              {players.length === 0 ? 'Waiting for players' : `${votedCount} / ${players.length} voted`}
             </>
           )}
         </div>
       </div>
 
-      {/* Canvas — FIXED height always, never changes */}
+      {/* Table canvas — fixed height */}
       <div
         className="relative w-full flex-shrink-0 overflow-visible"
         style={{ height: CANVAS_H }}
       >
         {/* Glow */}
         <div className="absolute pointer-events-none" style={{
-          left: '50%',
-          top: CY,
+          left: '50%', top: CY,
           transform: 'translate(-50%, -50%)',
-          width: TABLE_W + 240,
-          height: TABLE_H + 160,
+          width: TABLE_W + 240, height: TABLE_H + 160,
           background: 'radial-gradient(ellipse, rgba(79,70,229,0.18) 0%, transparent 65%)',
           borderRadius: '50%',
         }} />
 
         {/* Table felt */}
         <div className="absolute" style={{
-          left: '50%',
-          top: CY,
+          left: '50%', top: CY,
           transform: 'translate(-50%, -50%)',
-          width: TABLE_W,
-          height: TABLE_H,
+          width: TABLE_W, height: TABLE_H,
           borderRadius: '50%',
           background: 'radial-gradient(ellipse at 40% 35%, rgba(79,70,229,0.3) 0%, rgba(49,46,129,0.24) 55%, rgba(17,14,55,0.4) 100%)',
           border: '2px solid rgba(99,102,241,0.3)',
@@ -123,14 +118,7 @@ const PokerTable: React.FC<PokerTableProps> = ({
             '0 16px 48px rgba(0,0,0,0.55)',
           ].join(', '),
         }}>
-          {/* Inner ring */}
-          <div style={{
-            position: 'absolute', inset: '8%', borderRadius: '50%',
-            border: '1px solid rgba(99,102,241,0.12)',
-            pointerEvents: 'none',
-          }} />
-
-          {/* Center content */}
+          <div style={{ position: 'absolute', inset: '8%', borderRadius: '50%', border: '1px solid rgba(99,102,241,0.12)', pointerEvents: 'none' }} />
           <div className="absolute inset-0 flex flex-col items-center justify-center select-none gap-1">
             {users.length === 0 ? (
               <>
@@ -145,8 +133,7 @@ const PokerTable: React.FC<PokerTableProps> = ({
             ) : (
               <>
                 <p className="text-white font-black leading-none text-5xl">
-                  {votedCount}
-                  <span className="text-indigo-500/50 text-3xl">/{users.length}</span>
+                  {votedCount}<span className="text-indigo-500/50 text-3xl">/{players.length}</span>
                 </p>
                 <p className="text-indigo-400/40 text-xs tracking-widest uppercase font-medium mt-1">voted</p>
               </>
@@ -154,11 +141,10 @@ const PokerTable: React.FC<PokerTableProps> = ({
           </div>
         </div>
 
-        {/* Player cards — positioned relative to canvas center */}
-        {users.map((user, index) => {
-          const pos = positions[index];
+        {/* Player cards around the oval */}
+        {players.map((user, index) => {
+          const pos  = positions[index];
           const isMe = user.id === currentUser;
-
           return (
             <div
               key={user.id}
@@ -187,6 +173,8 @@ const PokerTable: React.FC<PokerTableProps> = ({
           );
         })}
       </div>
+
+
     </div>
   );
 };
@@ -199,9 +187,7 @@ interface TableCardProps {
   userName: string;
 }
 
-const TableCard: React.FC<TableCardProps> = ({
-  value, isRevealed, isMe, animateReveal, userName,
-}) => {
+const TableCard: React.FC<TableCardProps> = ({ value, isRevealed, isMe, animateReveal, userName }) => {
   const [flipped, setFlipped] = useState(isRevealed && value !== null);
 
   useEffect(() => {
@@ -224,28 +210,15 @@ const TableCard: React.FC<TableCardProps> = ({
   })();
 
   const base: React.CSSProperties = {
-    width: CARD_W,
-    height: CARD_H,
-    borderRadius: 12,
-    flexShrink: 0,
-    position: 'relative',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: CARD_W, height: CARD_H, borderRadius: 12, flexShrink: 0,
+    position: 'relative', display: 'flex', flexDirection: 'column',
+    alignItems: 'center', justifyContent: 'center',
   };
 
   if (value === null) {
     return (
-      <div style={{
-        ...base,
-        background: 'rgba(30,27,75,0.2)',
-        border: `1.5px dashed rgba(99,102,241,${isMe ? '0.4' : '0.2'})`,
-      }}>
-        <div style={{
-          width: 10, height: 10, borderRadius: '50%',
-          background: `rgba(99,102,241,${isMe ? '0.4' : '0.18'})`,
-        }} />
+      <div style={{ ...base, background: 'rgba(30,27,75,0.2)', border: `1.5px dashed rgba(99,102,241,${isMe ? '0.4' : '0.2'})` }}>
+        <div style={{ width: 10, height: 10, borderRadius: '50%', background: `rgba(99,102,241,${isMe ? '0.4' : '0.18'})` }} />
       </div>
     );
   }
@@ -256,18 +229,10 @@ const TableCard: React.FC<TableCardProps> = ({
         ...base,
         background: 'linear-gradient(150deg, #4338ca 0%, #5b21b6 100%)',
         border: `2px solid ${isMe ? 'rgba(165,180,252,0.85)' : 'rgba(99,102,241,0.55)'}`,
-        boxShadow: isMe
-          ? '0 0 28px rgba(99,102,241,0.65), 0 8px 24px rgba(0,0,0,0.45)'
-          : '0 5px 18px rgba(0,0,0,0.45)',
+        boxShadow: isMe ? '0 0 28px rgba(99,102,241,0.65), 0 8px 24px rgba(0,0,0,0.45)' : '0 5px 18px rgba(0,0,0,0.45)',
       }}>
-        <div style={{
-          position: 'absolute', inset: 6, borderRadius: 8,
-          border: '1px solid rgba(255,255,255,0.08)',
-          background: 'repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(255,255,255,0.025) 6px, rgba(255,255,255,0.025) 12px)',
-        }} />
-        <span style={{ fontSize: 20, fontWeight: 800, color: 'rgba(255,255,255,0.92)', zIndex: 1 }}>
-          {initials}
-        </span>
+        <div style={{ position: 'absolute', inset: 6, borderRadius: 8, border: '1px solid rgba(255,255,255,0.08)', background: 'repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(255,255,255,0.025) 6px, rgba(255,255,255,0.025) 12px)' }} />
+        <span style={{ fontSize: 20, fontWeight: 800, color: 'rgba(255,255,255,0.92)', zIndex: 1 }}>{initials}</span>
         <span style={{ position: 'absolute', bottom: 8, fontSize: 12, color: 'rgba(165,180,252,0.55)', zIndex: 1 }}>✓</span>
       </div>
     );

@@ -12,12 +12,13 @@ interface User {
   id: string;
   name: string;
   vote: string | null;
+  isSpectator: boolean;
   joinedAt: number;
   lastUpdated: number;
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:3001/ws';
+const WS_URL       = process.env.NEXT_PUBLIC_WS_URL  || 'ws://localhost:3001/ws';
 
 const PlanningPokerApp: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -32,29 +33,22 @@ const PlanningPokerApp: React.FC = () => {
   const [isInitializing, setIsInitializing] = useState(true);
   const [apiError, setApiError]       = useState<string | null>(null);
   const [statusMsg, setStatusMsg]     = useState<string | null>(null);
+  const [isOnTable, setIsOnTable]     = useState(false);
+  const [isTogglingRole, setIsTogglingRole] = useState(false);
 
-  // Is the current user visible in the room user list?
-  const [isOnTable, setIsOnTable] = useState(false);
-
-  const wsRef        = useRef<WebSocketClient | null>(null);
-  const isVotingRef  = useRef(false);
+  const wsRef         = useRef<WebSocketClient | null>(null);
+  const isVotingRef   = useRef(false);
   const isRevealedRef = useRef(false);
-  // Session: always up to date, readable inside WS callbacks without stale closure
-  const sessionRef   = useRef<{ roomId: string; user: User } | null>(null);
+  const sessionRef    = useRef<{ roomId: string; user: User } | null>(null);
 
   useEffect(() => { isRevealedRef.current = isRevealed; }, [isRevealed]);
 
-  // ─── Connect ──────────────────────────────────────────────────────────────
-  // Single function that (re-)builds the WS client and connects.
-  // Safe to call multiple times — always tears down the old client first.
+  // ── Connect ───────────────────────────────────────────────────────────────
   const startConnection = useCallback((roomId: string, user: User) => {
-    console.log('[App] startConnection roomId=', roomId, 'user=', user.id);
+    console.log('[App] startConnection roomId=', roomId, 'user=', user.id, 'spectator=', user.isSpectator);
     sessionRef.current = { roomId, user };
 
-    if (wsRef.current) {
-      wsRef.current.disconnect();
-      wsRef.current = null;
-    }
+    if (wsRef.current) { wsRef.current.disconnect(); wsRef.current = null; }
 
     setIsOnTable(false);
     setStatusMsg('Connecting...');
@@ -80,37 +74,27 @@ const PlanningPokerApp: React.FC = () => {
         const s = sessionRef.current;
 
         switch (data.type) {
-          // Server sends this immediately on connect — we already sent join in onOpen, ignore
-          case 'connected':
-            break;
+          case 'connected': break;
 
           case 'joined': {
-            console.log('[App] joined success=', data.success, 'room=', data.room);
+            console.log('[App] joined success=', data.success);
             if (data.success && data.room) {
               const list: User[] = Array.isArray(data.room.users)
                 ? data.room.users
                 : Object.values(data.room.users ?? {});
-
               setUsers(list);
               setIsRevealed(!!data.room.state?.isRevealed);
-
               if (s) {
                 const me = list.find(u => u.id === s.user.id);
-                console.log('[App] me in list=', me);
                 if (me) {
                   setCurrentUser(me);
-                  setIsOnTable(true);
-                  setStatusMsg(null);
                   sessionRef.current = { ...s, user: me };
-                } else {
-                  // User not in list yet — server may not have added us yet
-                  // Still mark on table optimistically since joined succeeded
-                  setIsOnTable(true);
-                  setStatusMsg(null);
                 }
+                // Mark on table regardless — we joined successfully
+                setIsOnTable(true);
+                setStatusMsg(null);
               }
             } else {
-              console.warn('[App] join failed:', data.error);
               setApiError(data.error || 'Failed to join room');
               setStatusMsg(null);
             }
@@ -120,26 +104,20 @@ const PlanningPokerApp: React.FC = () => {
           case 'roomUpdated': {
             const room = data.data;
             if (!room || !s || room.id !== s.roomId) break;
-
             const list: User[] = Array.isArray(room.users)
               ? room.users
               : Object.values(room.users ?? {});
-
             setUsers(list);
             setIsRevealed(!!room.isRevealed);
-
             if (room.isRevealed && !isRevealedRef.current) {
               setAnimateReveal(true);
               setTimeout(() => setAnimateReveal(false), 1000);
             }
-
             const me = list.find(u => u.id === s.user.id);
             if (me) {
               setIsOnTable(true);
               if (!isVotingRef.current) {
-                setCurrentUser(prev =>
-                  JSON.stringify(me) !== JSON.stringify(prev) ? me : prev
-                );
+                setCurrentUser(prev => JSON.stringify(me) !== JSON.stringify(prev) ? me : prev);
                 sessionRef.current = { ...s, user: me };
               }
             }
@@ -150,59 +128,66 @@ const PlanningPokerApp: React.FC = () => {
             setApiError(data.message || 'Server error');
             break;
 
-          case 'pong':
-            break;
-
-          default:
-            console.warn('[App] unknown msg:', data.type);
+          case 'pong': break;
+          default: console.warn('[App] unknown msg:', data.type);
         }
       });
 
     client.connect(WS_URL);
   }, []);
 
-  // ─── Mount: restore from localStorage ────────────────────────────────────
+  // ── Toggle spectator / player ─────────────────────────────────────────────
+  const handleToggleRole = useCallback(async () => {
+    if (!currentUser || !roomId || !isConnected || isTogglingRole) return;
+    setIsTogglingRole(true);
+
+    const updatedUser: User = {
+      ...currentUser,
+      isSpectator: !currentUser.isSpectator,
+      vote: null, // clear vote when switching roles
+    };
+
+    // Re-join with the new role — server will update the user record
+    sessionRef.current = { roomId, user: updatedUser };
+    wsRef.current?.send('join', { roomId, user: updatedUser });
+
+    setCurrentUser(updatedUser);
+    setTimeout(() => setIsTogglingRole(false), 600);
+  }, [currentUser, roomId, isConnected, isTogglingRole]);
+
+  // ── Mount: restore session ────────────────────────────────────────────────
   useEffect(() => {
     const params    = new URLSearchParams(window.location.search);
     const urlRoomId = params.get('room');
 
-    if (!urlRoomId) {
-      setIsInitializing(false);
-      return;
-    }
-
+    if (!urlRoomId) { setIsInitializing(false); return; }
     setRoomId(urlRoomId);
 
-    const savedUid  = localStorage.getItem(`poker_user_id_${urlRoomId}`);
-    const savedRaw  = savedUid ? localStorage.getItem(`poker_user_${savedUid}`) : null;
+    const savedUid = localStorage.getItem(`poker_user_id_${urlRoomId}`);
+    const savedRaw = savedUid ? localStorage.getItem(`poker_user_${savedUid}`) : null;
 
     if (savedRaw) {
       try {
-        const parsed      = JSON.parse(savedRaw) as User;
+        const parsed   = JSON.parse(savedRaw) as User;
         const restored: User = { ...parsed, vote: null };
         setCurrentUser(restored);
-
         axios.get(`${API_BASE_URL}/api/test`)
-          .then(() => {
-            startConnection(urlRoomId, restored);
-          })
-          .catch(() => {
-            setApiError('Could not reach server. Is the backend running?');
-          })
+          .then(() => startConnection(urlRoomId, restored))
+          .catch(() => setApiError('Could not reach server. Is the backend running?'))
           .finally(() => setIsInitializing(false));
-
         return;
       } catch {
-        localStorage.removeItem(`poker_user_${savedUid}`);
-        localStorage.removeItem(`poker_user_id_${urlRoomId}`);
+        if (savedUid) {
+          localStorage.removeItem(`poker_user_${savedUid}`);
+          localStorage.removeItem(`poker_user_id_${urlRoomId}`);
+        }
       }
     }
-
     setIsInitializing(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ─── Persist user ─────────────────────────────────────────────────────────
+  // ── Persist user ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (currentUser && roomId) {
       localStorage.setItem(`poker_user_${currentUser.id}`, JSON.stringify(currentUser));
@@ -210,18 +195,14 @@ const PlanningPokerApp: React.FC = () => {
     }
   }, [currentUser, roomId]);
 
-  // ─── Cleanup ─────────────────────────────────────────────────────────────
-  useEffect(() => {
-    return () => { wsRef.current?.disconnect(); };
-  }, []);
+  useEffect(() => { return () => { wsRef.current?.disconnect(); }; }, []);
 
-  // ─── Handlers ─────────────────────────────────────────────────────────────
+  // ── Handlers ──────────────────────────────────────────────────────────────
   const genId = () => Math.random().toString(36).substring(2, 15);
 
-  const handleJoin = useCallback(async (userName: string) => {
+  const handleJoin = useCallback(async (userName: string, asSpectator: boolean) => {
     setIsLoading(true);
     setApiError(null);
-
     try {
       await axios.get(`${API_BASE_URL}/api/test`);
     } catch {
@@ -232,6 +213,7 @@ const PlanningPokerApp: React.FC = () => {
 
     const newUser: User = {
       id: genId(), name: userName, vote: null,
+      isSpectator: asSpectator,
       joinedAt: Date.now(), lastUpdated: Date.now(),
     };
     setCurrentUser(newUser);
@@ -253,25 +235,15 @@ const PlanningPokerApp: React.FC = () => {
   const handleLeave = useCallback(() => {
     if (!currentUser || !roomId) return;
     if (!window.confirm('Leave this room?')) return;
-
     wsRef.current?.send('leave', { roomId, userId: currentUser.id });
     wsRef.current?.disconnect();
     wsRef.current = null;
     sessionRef.current = null;
-
     localStorage.removeItem(`poker_user_${currentUser.id}`);
     localStorage.removeItem(`poker_user_id_${roomId}`);
-
-    setCurrentUser(null);
-    setUsers([]);
-    setRoomId(null);
-    setIsConnected(false);
-    setIsRevealed(false);
-    setIsOnTable(false);
-    setApiError(null);
-    setStatusMsg(null);
-    setCopied(false);
-
+    setCurrentUser(null); setUsers([]); setRoomId(null);
+    setIsConnected(false); setIsRevealed(false);
+    setIsOnTable(false); setApiError(null); setStatusMsg(null); setCopied(false);
     const url = new URL(window.location.href);
     url.searchParams.delete('room');
     window.history.replaceState({}, '', url.toString());
@@ -279,19 +251,16 @@ const PlanningPokerApp: React.FC = () => {
 
   const handleSelectCard = useCallback((value: string) => {
     if (!currentUser || !roomId || !isOnTable || !isConnected || isRevealed) return;
+    if (currentUser.isSpectator) return;
     if (isVotingRef.current || isSelectingCard) return;
-
     isVotingRef.current = true;
     setIsSelectingCard(true);
-
     const prev = currentUser.vote;
     setCurrentUser(u => u ? { ...u, vote: value } : null);
-
     if (!wsRef.current?.send('vote', { roomId, userId: currentUser.id, vote: value })) {
       setApiError('Vote failed — connection issue');
       setCurrentUser(u => u ? { ...u, vote: prev } : null);
     }
-
     setTimeout(() => { isVotingRef.current = false; setIsSelectingCard(false); }, 500);
   }, [currentUser, roomId, isOnTable, isConnected, isRevealed, isSelectingCard]);
 
@@ -321,19 +290,19 @@ const PlanningPokerApp: React.FC = () => {
       .catch(() => setApiError('Could not copy link.'));
   }, [roomId]);
 
-  // ─── Derived ──────────────────────────────────────────────────────────────
-  const numericVotes = users
+  // ── Derived ───────────────────────────────────────────────────────────────
+  const players      = users.filter(u => !u.isSpectator);
+  const isSpectator  = currentUser?.isSpectator ?? false;
+  const numericVotes = players
     .map(u => u.vote)
     .filter((v): v is string => v !== null && v !== '?' && v !== '☕' && !isNaN(Number(v)))
     .map(Number);
+  const allVoted = players.length > 0 && players.every(u => u.vote !== null);
 
-  const allVoted = users.length > 0 && users.every(u => u.vote !== null);
-
-  // ─── Render ───────────────────────────────────────────────────────────────
+  // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 to-indigo-950 text-white relative overflow-hidden">
       <StarryBackground />
-
       <div className="relative z-10 flex flex-col h-screen overflow-hidden">
 
         {(isLoading || isInitializing) && (
@@ -342,16 +311,12 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
 
-        {/* ── Registration ── */}
+        {/* Registration */}
         {!currentUser && !isInitializing && (
           <div className="flex-1 flex items-center justify-center px-4">
             <div className="w-full max-w-md">
               <h1 className="text-4xl font-bold text-center mb-10 drop-shadow-lg">Planning Poker</h1>
-              {apiError && (
-                <div className="mb-4">
-                  <ErrorMessage message={apiError} onRetry={() => setApiError(null)} />
-                </div>
-              )}
+              {apiError && <div className="mb-4"><ErrorMessage message={apiError} onRetry={() => setApiError(null)} /></div>}
               <UserRegistration
                 onJoin={handleJoin}
                 existingUsers={users.map(u => u.name)}
@@ -362,7 +327,7 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
 
-        {/* ── Game ── */}
+        {/* Game */}
         {currentUser && !isInitializing && (
           <div className="flex flex-col h-full overflow-hidden">
 
@@ -374,29 +339,27 @@ const PlanningPokerApp: React.FC = () => {
                 onLeaveRoom={handleLeave}
                 onCopyLink={copyLink}
                 copied={copied}
+                isSpectator={isSpectator}
+                onToggleRole={isOnTable ? handleToggleRole : undefined}
+                isTogglingRole={isTogglingRole}
               />
             </div>
 
-            {/* Error */}
             {apiError && (
               <div className="flex-shrink-0 mx-4 mb-1">
                 <ErrorMessage message={apiError} onRetry={handleRetry} />
               </div>
             )}
 
-            {/* Status pill — only when not on table */}
-            {!isOnTable && (
-              <div className="flex-shrink-0 flex items-center justify-center mb-2">
-                <div className="inline-flex items-center gap-3 px-5 py-2.5 bg-indigo-950/80 border border-indigo-600/40 rounded-full shadow-lg backdrop-blur-sm">
+            {/* Reconnecting pill — fixed height 40px always so table never shifts */}
+            <div className="flex-shrink-0 flex items-center justify-center" style={{ height: 40 }}>
+              {!isOnTable && (
+                <div className="inline-flex items-center gap-3 px-5 py-2 bg-indigo-950/80 border border-indigo-600/40 rounded-full shadow-lg backdrop-blur-sm">
                   {!isConnected ? (
                     <>
                       <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                      <span className="text-amber-200 text-sm font-medium">
-                        {statusMsg ?? 'Connecting...'}
-                      </span>
-                      <button onClick={handleRetry} className="text-xs text-amber-300 underline hover:text-white ml-1">
-                        Retry
-                      </button>
+                      <span className="text-amber-200 text-sm font-medium">{statusMsg ?? 'Connecting...'}</span>
+                      <button onClick={handleRetry} className="text-xs text-amber-300 underline hover:text-white ml-1">Retry</button>
                     </>
                   ) : (
                     <>
@@ -404,16 +367,14 @@ const PlanningPokerApp: React.FC = () => {
                         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
                         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
                       </svg>
-                      <span className="text-indigo-200 text-sm font-medium">
-                        {statusMsg ?? 'Joining room...'}
-                      </span>
+                      <span className="text-indigo-200 text-sm font-medium">{statusMsg ?? 'Joining room...'}</span>
                     </>
                   )}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
-            {/* Table — fixed height */}
+            {/* Table */}
             <div className="flex-shrink-0 flex items-center justify-center px-2 overflow-visible" style={{ height: 692 }}>
               <div className="w-full" style={{ maxWidth: 900 }}>
                 <PokerTable
@@ -425,12 +386,25 @@ const PlanningPokerApp: React.FC = () => {
               </div>
             </div>
 
-            {/* Bottom panel — fixed height */}
+            {/* Bottom panel */}
             <div className="flex-shrink-0 border-t border-indigo-900/40 bg-gray-900/30 backdrop-blur-sm px-4 pt-3 pb-4" style={{ height: 260 }}>
 
-              {/* Card deck / results slot — 168px */}
+              {/* Card deck / results / spectator view — 168px slot */}
               <div style={{ height: 168 }}>
-                {!isRevealed && isOnTable ? (
+                {isSpectator ? (
+                  <div className="flex flex-col items-center justify-center h-full gap-4">
+                    <div className="flex items-center gap-3 px-5 py-3 bg-indigo-950/60 border border-indigo-700/40 rounded-2xl">
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-indigo-400 flex-shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                        <path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/>
+                        <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd"/>
+                      </svg>
+                      <div>
+                        <p className="text-white font-semibold text-sm">You&apos;re spectating</p>
+                        <p className="text-indigo-300 text-xs mt-0.5">Watching only — use the button above to join as a player</p>
+                      </div>
+                    </div>
+                  </div>
+                ) : !isRevealed && isOnTable ? (
                   <CardDeck
                     onSelectCard={handleSelectCard}
                     disabled={isSelectingCard || !isConnected}
@@ -456,7 +430,8 @@ const PlanningPokerApp: React.FC = () => {
 
               {/* Button row — 52px */}
               <div className="flex justify-center gap-3" style={{ height: 52 }}>
-                {!isRevealed && allVoted && isOnTable && (
+                {/* Reveal button — only for non-spectators */}
+                {!isRevealed && allVoted && isOnTable && !isSpectator && (
                   <button
                     onClick={handleReveal}
                     disabled={!isConnected}
@@ -469,7 +444,8 @@ const PlanningPokerApp: React.FC = () => {
                     Reveal Cards
                   </button>
                 )}
-                {isRevealed && (
+
+                {isRevealed && !isSpectator && (
                   <button
                     onClick={handleNewRound}
                     disabled={!isConnected}
@@ -486,6 +462,31 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Spectators overlay — fixed bottom right */}
+      {currentUser && !isInitializing && users.some(u => u.isSpectator) && (
+        <div className="fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2">
+          <div className="bg-gray-900/80 backdrop-blur-sm border border-indigo-800/40 rounded-xl px-4 py-3 shadow-xl min-w-[160px]">
+            <div className="flex items-center gap-1.5 mb-2">
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5 text-indigo-400" viewBox="0 0 20 20" fill="currentColor">
+                <path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/>
+                <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd"/>
+              </svg>
+              <span className="text-indigo-400 text-xs font-semibold tracking-widest uppercase">Spectators</span>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {users.filter(u => u.isSpectator).map(u => (
+                <div key={u.id} className="flex items-center gap-2">
+                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${u.id === currentUser.id ? 'bg-indigo-400' : 'bg-gray-600'}`} />
+                  <span className={`text-sm truncate max-w-[120px] ${u.id === currentUser.id ? 'text-indigo-200 font-medium' : 'text-gray-400'}`}>
+                    {u.name}{u.id === currentUser.id && <span className="text-indigo-400/60 text-xs ml-1">(you)</span>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="fixed bottom-4 left-4 z-20">
         <ConnectionStatus isConnected={isConnected} />
