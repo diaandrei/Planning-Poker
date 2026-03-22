@@ -4,100 +4,96 @@ export interface WebSocketMessage {
 }
 
 export class WebSocketClient {
-    private ws: WebSocket | null = null;
-    private reconnectTimer: number | null = null;
-    private heartbeatInterval: number | null = null;
-    public isConnected: boolean = false;
-    private messageHandlers: ((data: any) => void)[] = [];
+  private ws: WebSocket | null = null;
+  private reconnectTimer: number | null = null;
+  private heartbeatInterval: number | null = null;
+  private url: string = '';
+  private stopped = false;
+  public isConnected = false;
 
-    constructor() {}
+  private onOpenCb?: () => void;
+  private onCloseCb?: () => void;
+  private onMessageCb?: (data: any) => void;
 
-    connect(url: string): void {
-        if (this.ws) return;
+  onOpen(cb: () => void): this { this.onOpenCb = cb; return this; }
+  onClose(cb: () => void): this { this.onCloseCb = cb; return this; }
+  onMessage(cb: (data: any) => void): this { this.onMessageCb = cb; return this; }
 
-        try {
-            this.ws = new WebSocket(url);
+  connect(url: string): void {
+    this.url = url;
+    this.stopped = false;
+    this._open();
+  }
 
-            this.ws.onopen = () => {
-                console.log('[WS] Connected');
-                this.isConnected = true;
-                this.startHeartbeat();
-            };
+  private _open(): void {
+    if (this.ws || this.stopped) return;
 
-            this.ws.onmessage = (event) => {
-                try {
-                    const data = JSON.parse(event.data);
-                    this.handleMessage(data);
-                } catch (error) {
-                    console.error('[WS] Message parse error:', error);
-                }
-            };
+    console.log('[WS] Connecting to', this.url);
+    const ws = new WebSocket(this.url);
+    this.ws = ws;
 
-            this.ws.onclose = () => {
-                console.log('[WS] Disconnected');
-                this.isConnected = false;
-                this.stopHeartbeat();
-                this.ws = null;
+    ws.onopen = () => {
+      console.log('[WS] Open');
+      this.isConnected = true;
+      this._startHeartbeat();
+      this.onOpenCb?.();
+    };
 
-                if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-                this.reconnectTimer = window.setTimeout(() => this.connect(url), 3000);
-            };
+    ws.onmessage = (ev) => {
+      try {
+        this.onMessageCb?.(JSON.parse(ev.data));
+      } catch (e) {
+        console.error('[WS] Parse error', e);
+      }
+    };
 
-            this.ws.onerror = (error) => {
-                console.error('[WS] Error:', error);
-                this.isConnected = false;
-            };
-        } catch (error) {
-            console.error('[WS] Connection failed:', error);
-        }
+    ws.onclose = () => {
+      console.log('[WS] Closed');
+      this.isConnected = false;
+      this.ws = null;
+      this._stopHeartbeat();
+      this.onCloseCb?.();
+      if (!this.stopped) {
+        this.reconnectTimer = window.setTimeout(() => this._open(), 3000);
+      }
+    };
+
+    ws.onerror = (e) => {
+      console.error('[WS] Error', e);
+      // onclose will fire after onerror, handles reconnect
+    };
+  }
+
+  send(type: string, payload?: any): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      console.warn('[WS] send failed — not open. type:', type);
+      return false;
     }
+    this.ws.send(JSON.stringify({ type, payload }));
+    return true;
+  }
 
-    disconnect(): void {
-        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-        if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
-
-        this.ws?.close();
-        this.ws = null;
-        this.isConnected = false;
+  disconnect(): void {
+    console.log('[WS] Disconnecting');
+    this.stopped = true;
+    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+    this._stopHeartbeat();
+    if (this.ws) {
+      this.ws.onclose = null; // prevent reconnect loop
+      this.ws.close();
+      this.ws = null;
     }
+    this.isConnected = false;
+  }
 
-    send(type: string, payload: any): boolean {
-        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-            console.warn('[WS] Not connected');
-            return false;
-        }
+  private _startHeartbeat(): void {
+    this._stopHeartbeat();
+    this.heartbeatInterval = window.setInterval(() => {
+      this.send('ping');
+    }, 25000);
+  }
 
-        try {
-            this.ws.send(JSON.stringify({ type, payload }));
-            return true;
-        } catch (error) {
-            console.error('[WS] Send error:', error);
-            return false;
-        }
-    }
-
-    onMessage(handler: (data: any) => void): void {
-        this.messageHandlers.push(handler);
-    }
-
-    private handleMessage(data: any): void {
-        for (const handler of this.messageHandlers) {
-            handler(data);
-        }
-    }
-
-    private startHeartbeat(): void {
-        this.heartbeatInterval = window.setInterval(() => {
-            if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-                this.send('ping', {});
-            }
-        }, 30000);
-    }
-
-    private stopHeartbeat(): void {
-        if (this.heartbeatInterval) {
-            clearInterval(this.heartbeatInterval);
-            this.heartbeatInterval = null;
-        }
-    }
+  private _stopHeartbeat(): void {
+    if (this.heartbeatInterval) { clearInterval(this.heartbeatInterval); this.heartbeatInterval = null; }
+  }
 }

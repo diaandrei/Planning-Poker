@@ -6,39 +6,99 @@ interface CardDeckProps {
   selectedCard: string | null;
 }
 
-const CardDeck: React.FC<CardDeckProps> = ({ onSelectCard, disabled = false, selectedCard }) => {
-  const cardValues = ['1', '2', '3', '5', '8', '13', '20', '?', '☕'];
+const CARD_VALUES = ['1', '2', '3', '5', '8', '13', '20', '?', '☕'];
+const CARD_W = 72;
+const CARD_H = 100;
 
-  const handleCardClick = (value: string) => {
-    if (disabled) return;
-    onSelectCard(value);
-  };
-  
+const CardDeck: React.FC<CardDeckProps> = ({ onSelectCard, disabled = false, selectedCard }) => {
   return (
-    <div className="mt-6 mb-4">
-      <h3 className="text-center text-indigo-200 mb-4 font-medium text-lg">Select your estimate</h3>
-      <div className="flex flex-wrap justify-center gap-3 p-3">
-        {cardValues.map((value) => (
-          <button
-            key={value}
-            className={`
-              w-14 h-14 sm:w-16 sm:h-16 rounded-lg flex items-center justify-center font-bold
-              transition-all duration-300 text-xl shadow-lg transform-gpu
-              ${selectedCard === value 
-                ? 'bg-gradient-to-br from-indigo-600 to-violet-700 text-white scale-110 border-2 border-indigo-400/50' 
-                : 'bg-gradient-to-br from-gray-800 to-indigo-900 text-indigo-100 border border-indigo-700/50 hover:scale-105'}
-              ${disabled ? 'opacity-50 cursor-not-allowed' : 'hover:shadow-indigo-500/20 cursor-pointer'}
-            `}
-            onClick={() => handleCardClick(value)}
-            disabled={disabled}
-          >
-            {value}
-          </button>
-        ))}
+    // Fixed total height — label + cards + status = always the same pixels
+    <div className="flex-shrink-0" style={{ height: 168 }}>
+      {/* Label — fixed height */}
+      <div className="flex justify-center items-center mb-3" style={{ height: 24 }}>
+        {selectedCard ? (
+          <span className="text-sm font-medium text-indigo-200">
+            Selected: <strong className="text-white text-base">{selectedCard}</strong>
+            <span className="text-emerald-400 ml-2">✓</span>
+          </span>
+        ) : (
+          <span className="text-xs text-indigo-400/60 font-medium tracking-widest uppercase">
+            Pick your estimate
+          </span>
+        )}
       </div>
-      <div className="text-center mt-4 text-indigo-200/90 text-sm h-6">
-        {selectedCard ? `You selected: ${selectedCard}` : 'Click a card to vote'}
+
+      {/* Cards row — fixed height */}
+      <div className="flex flex-wrap justify-center gap-2.5" style={{ height: CARD_H }}>
+        {CARD_VALUES.map((value) => {
+          const isSelected = selectedCard === value;
+          const isEmoji = value === '☕';
+
+          return (
+            <button
+              key={value}
+              onClick={() => !disabled && onSelectCard(value)}
+              disabled={disabled}
+              aria-pressed={isSelected}
+              className="relative flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              style={{
+                width: CARD_W,
+                height: CARD_H,
+                borderRadius: 12,
+                border: isSelected
+                  ? '2.5px solid rgba(129,140,248,0.95)'
+                  : '1.5px solid rgba(99,102,241,0.3)',
+                background: isSelected
+                  ? 'linear-gradient(150deg, #4338ca 0%, #5b21b6 100%)'
+                  : 'linear-gradient(150deg, rgba(22,20,60,0.95) 0%, rgba(45,40,110,0.75) 100%)',
+                boxShadow: isSelected
+                  ? '0 0 24px rgba(99,102,241,0.6), 0 8px 20px rgba(0,0,0,0.5)'
+                  : '0 3px 12px rgba(0,0,0,0.4)',
+                color: isSelected ? '#fff' : 'rgba(199,210,254,0.85)',
+                fontSize: isEmoji ? 26 : (value.length > 2 ? 20 : 28),
+                fontWeight: 800,
+                cursor: disabled ? 'not-allowed' : 'pointer',
+                opacity: disabled && !isSelected ? 0.4 : 1,
+                // NO transform — zero layout shift
+                transition: 'border-color 0.15s, background 0.15s, box-shadow 0.15s, opacity 0.15s',
+              }}
+            >
+              {!isEmoji && (
+                <>
+                  <span style={{
+                    position: 'absolute', top: 6, left: 8,
+                    fontSize: 10, fontWeight: 700, lineHeight: 1,
+                    color: isSelected ? 'rgba(255,255,255,0.45)' : 'rgba(99,102,241,0.38)',
+                  }}>{value}</span>
+                  <span style={{
+                    position: 'absolute', bottom: 6, right: 8,
+                    fontSize: 10, fontWeight: 700, lineHeight: 1,
+                    color: isSelected ? 'rgba(255,255,255,0.45)' : 'rgba(99,102,241,0.38)',
+                    transform: 'rotate(180deg)', display: 'block',
+                  }}>{value}</span>
+                </>
+              )}
+
+              {value}
+
+              {isSelected && (
+                <span style={{
+                  position: 'absolute', top: -6, right: -6,
+                  width: 16, height: 16, borderRadius: '50%',
+                  background: '#818cf8',
+                  border: '2.5px solid #0a0918',
+                  boxShadow: '0 0 12px rgba(129,140,248,0.95)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 9, color: '#fff', fontWeight: 800,
+                }}>✓</span>
+              )}
+            </button>
+          );
+        })}
       </div>
+
+      {/* Bottom spacer — keeps total height constant */}
+      <div style={{ height: 20 }} />
     </div>
   );
 };
