@@ -41,16 +41,29 @@ const PlanningPokerApp: React.FC = () => {
   const currentUserRef = useRef<User | null>(null);
   const roomIdRef = useRef<string | null>(null);
   const isRevealedRef = useRef(false);
+  const hasJoinedRef = useRef(false);
+  const wsInitializedRef = useRef(false);
 
-  // Keep refs in sync with state so WS callbacks always have latest values
   useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
   useEffect(() => { roomIdRef.current = roomId; }, [roomId]);
   useEffect(() => { isRevealedRef.current = isRevealed; }, [isRevealed]);
 
+  useEffect(() => {
+    hasJoinedRef.current = false;
+  }, [roomId]);
+
+  const sendJoin = useCallback((client: WebSocketClient) => {
+    const user = currentUserRef.current;
+    const room = roomIdRef.current;
+    if (user && room && !hasJoinedRef.current) {
+      hasJoinedRef.current = true;
+      client.send('join', { roomId: room, user });
+    }
+  }, []);
+
   const connectWS = useCallback(() => {
     if (wsClientRef.current?.isConnected) return;
 
-    // Clean up any existing client
     if (wsClientRef.current) {
       wsClientRef.current.disconnect();
       wsClientRef.current = null;
@@ -64,23 +77,17 @@ const PlanningPokerApp: React.FC = () => {
         case 'connected':
           setIsConnected(true);
           setConnectionError(null);
-          // If we already have a user and room, re-join after reconnect
-          if (currentUserRef.current && roomIdRef.current) {
-            client.send('join', {
-              roomId: roomIdRef.current,
-              user: currentUserRef.current,
-            });
-          }
+          hasJoinedRef.current = false;
+          sendJoin(client);
           break;
 
         case 'joined':
           if (data.success && data.room) {
             const room = data.room;
-            setUsers(room.users ? Array.from(
-              room.users instanceof Map
-                ? room.users.values()
-                : Object.values(room.users)
-            ) : []);
+            const usersList: User[] = Array.isArray(room.users)
+              ? room.users
+              : room.users ? Object.values(room.users) : [];
+            setUsers(usersList);
             setIsRevealed(!!room.state?.isRevealed);
           } else {
             setApiError(data.error || 'Failed to join room');
@@ -93,9 +100,7 @@ const PlanningPokerApp: React.FC = () => {
 
           const newUsers: User[] = Array.isArray(room.users)
             ? room.users
-            : room.users
-              ? Object.values(room.users)
-              : [];
+            : room.users ? Object.values(room.users) : [];
 
           const newIsRevealed = !!room.isRevealed;
 
@@ -121,7 +126,6 @@ const PlanningPokerApp: React.FC = () => {
           break;
 
         case 'pong':
-          // heartbeat acknowledged
           break;
 
         default:
@@ -129,27 +133,32 @@ const PlanningPokerApp: React.FC = () => {
       }
     });
 
-    // Monkey-patch the underlying WebSocket to track open/close
-    const originalConnect = client.connect.bind(client);
-    client.connect = (url: string) => {
-      originalConnect(url);
-      // Poll until the internal ws is available then hook close
-      const pollClose = setInterval(() => {
+    const origConnect = client.connect.bind(client);
+    (client as any).connect = (url: string) => {
+      origConnect(url);
+      const poll = setInterval(() => {
         const ws = (client as any).ws as WebSocket | null;
         if (ws) {
-          clearInterval(pollClose);
-          const origOnClose = ws.onclose;
+          clearInterval(poll);
+          const origClose = ws.onclose;
           ws.onclose = (ev) => {
             setIsConnected(false);
             setConnectionError('Disconnected — reconnecting...');
-            if (origOnClose) (origOnClose as any)(ev);
+            hasJoinedRef.current = false;
+            if (origClose) (origClose as any)(ev);
           };
         }
       }, 50);
     };
 
-    client.connect(WS_URL);
-  }, []);
+    (client as any).connect(WS_URL);
+  }, [sendJoin]);
+
+  useEffect(() => {
+    if (isConnected && currentUser && roomId && wsClientRef.current) {
+      sendJoin(wsClientRef.current);
+    }
+  }, [isConnected, currentUser, roomId, sendJoin]);
 
   const testConnection = useCallback(async () => {
     try {
@@ -161,7 +170,6 @@ const PlanningPokerApp: React.FC = () => {
     }
   }, []);
 
-  // Initialize on mount: read URL params, restore session
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const urlRoomId = params.get('room');
@@ -188,28 +196,23 @@ const PlanningPokerApp: React.FC = () => {
     }
   }, []);
 
-  // When roomId is set, connect WS and join
   useEffect(() => {
-    if (!roomId) return;
+    if (!roomId || wsInitializedRef.current) return;
+    wsInitializedRef.current = true;
 
     const init = async () => {
       setIsInitializing(true);
       const ok = await testConnection();
-      if (ok) {
-        connectWS();
-      }
+      if (ok) connectWS();
       setIsInitializing(false);
     };
 
     init();
-  }, [roomId, testConnection, connectWS]);
 
-  // Once connected AND we have a user, send join
-  useEffect(() => {
-    if (isConnected && currentUser && roomId) {
-      wsClientRef.current?.send('join', { roomId, user: currentUser });
-    }
-  }, [isConnected, currentUser, roomId]);
+    return () => {
+      wsInitializedRef.current = false;
+    };
+  }, [roomId, testConnection, connectWS]);
 
   // Persist user to localStorage
   useEffect(() => {
@@ -223,6 +226,7 @@ const PlanningPokerApp: React.FC = () => {
   useEffect(() => {
     return () => {
       wsClientRef.current?.disconnect();
+      wsClientRef.current = null;
     };
   }, []);
 
@@ -258,9 +262,9 @@ const PlanningPokerApp: React.FC = () => {
         await createRoom();
       }
 
-      // Connect WS if not already connected
       if (!wsClientRef.current?.isConnected) {
-        connectWS();
+        const ok = await testConnection();
+        if (ok) connectWS();
       }
 
       setIsLoading(false);
@@ -269,16 +273,17 @@ const PlanningPokerApp: React.FC = () => {
       setCurrentUser(null);
       setIsLoading(false);
     }
-  }, [roomId, createRoom, connectWS]);
+  }, [roomId, createRoom, connectWS, testConnection]);
 
   const handleLeaveRoom = useCallback(() => {
     if (!currentUser || !roomId) return;
-
     if (!window.confirm('Are you sure you want to leave this room?')) return;
 
     wsClientRef.current?.send('leave', { roomId, userId: currentUser.id });
     wsClientRef.current?.disconnect();
     wsClientRef.current = null;
+    wsInitializedRef.current = false;
+    hasJoinedRef.current = false;
 
     localStorage.removeItem(`poker_user_${currentUser.id}`);
     localStorage.removeItem(`poker_user_id_${roomId}`);
@@ -304,6 +309,7 @@ const PlanningPokerApp: React.FC = () => {
     isVotingRef.current = true;
     setIsSelectingCard(true);
 
+    const previousVote = currentUser.vote;
     setCurrentUser(prev => prev ? { ...prev, vote: value, lastUpdated: Date.now() } : null);
 
     const success = wsClientRef.current?.send('vote', {
@@ -314,7 +320,7 @@ const PlanningPokerApp: React.FC = () => {
 
     if (!success) {
       setApiError('Failed to submit vote. Connection issue?');
-      setCurrentUser(prev => prev ? { ...prev, vote: currentUser.vote } : null);
+      setCurrentUser(prev => prev ? { ...prev, vote: previousVote } : null);
     }
 
     setTimeout(() => {
