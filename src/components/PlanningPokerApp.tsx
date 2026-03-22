@@ -7,6 +7,7 @@ import StarryBackground from './StarryBackground';
 import { ConnectionStatus, Loading, ErrorMessage } from './LoadingAndError';
 import { WebSocketClient } from '../services/websocket-client';
 import axios from 'axios';
+import Celebration from './Celebration';
 
 interface User {
   id: string;
@@ -26,6 +27,8 @@ const PlanningPokerApp: React.FC = () => {
   const [roomId, setRoomId]           = useState<string | null>(null);
   const [isRevealed, setIsRevealed]   = useState(false);
   const [animateReveal, setAnimateReveal] = useState(false);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [consensusValue, setConsensusValue]   = useState('');
   const [copied, setCopied]           = useState(false);
   const [isSelectingCard, setIsSelectingCard] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
@@ -90,7 +93,6 @@ const PlanningPokerApp: React.FC = () => {
                   setCurrentUser(me);
                   sessionRef.current = { ...s, user: me };
                 }
-                // Mark on table regardless — we joined successfully
                 setIsOnTable(true);
                 setStatusMsg(null);
               }
@@ -109,10 +111,22 @@ const PlanningPokerApp: React.FC = () => {
               : Object.values(room.users ?? {});
             setUsers(list);
             setIsRevealed(!!room.isRevealed);
+
             if (room.isRevealed && !isRevealedRef.current) {
               setAnimateReveal(true);
               setTimeout(() => setAnimateReveal(false), 1000);
+
+              // Check for consensus — all non-spectator players voted the same value
+              const votes = list
+                .filter(u => !u.isSpectator && u.vote !== null)
+                .map(u => u.vote);
+              if (votes.length > 1 && votes.every(v => v === votes[0])) {
+                setConsensusValue(votes[0] as string);
+                setShowCelebration(true);
+                setTimeout(() => setShowCelebration(false), 4500);
+              }
             }
+
             const me = list.find(u => u.id === s.user.id);
             if (me) {
               setIsOnTable(true);
@@ -144,10 +158,9 @@ const PlanningPokerApp: React.FC = () => {
     const updatedUser: User = {
       ...currentUser,
       isSpectator: !currentUser.isSpectator,
-      vote: null, // clear vote when switching roles
+      vote: null,
     };
 
-    // Re-join with the new role — server will update the user record
     sessionRef.current = { roomId, user: updatedUser };
     wsRef.current?.send('join', { roomId, user: updatedUser });
 
@@ -430,7 +443,6 @@ const PlanningPokerApp: React.FC = () => {
 
               {/* Button row — 52px */}
               <div className="flex justify-center gap-3" style={{ height: 52 }}>
-                {/* Reveal button — only for non-spectators */}
                 {!isRevealed && allVoted && isOnTable && !isSpectator && (
                   <button
                     onClick={handleReveal}
@@ -491,6 +503,8 @@ const PlanningPokerApp: React.FC = () => {
       <div className="fixed bottom-4 left-4 z-20">
         <ConnectionStatus isConnected={isConnected} />
       </div>
+
+      <Celebration active={showCelebration} value={consensusValue} />
     </div>
   );
 };
