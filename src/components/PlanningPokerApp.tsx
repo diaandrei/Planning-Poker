@@ -18,6 +18,15 @@ interface User {
   lastUpdated: number;
 }
 
+interface ActiveEmote {
+  id: string;
+  emote: string;
+  expiresAt: number;
+}
+
+const EMOTES = ['👍', '👎', '🤔', '😅', '🔥', '💀', '🎉', '⚡'];
+const EMOTE_DURATION = 2800;
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 const WS_URL       = process.env.NEXT_PUBLIC_WS_URL  || 'ws://localhost:3001/ws';
 
@@ -38,6 +47,8 @@ const PlanningPokerApp: React.FC = () => {
   const [statusMsg, setStatusMsg]     = useState<string | null>(null);
   const [isOnTable, setIsOnTable]     = useState(false);
   const [isTogglingRole, setIsTogglingRole] = useState(false);
+  const [activeEmotes, setActiveEmotes] = useState<Record<string, ActiveEmote[]>>({});
+  const [emotePickerOpen, setEmotePickerOpen] = useState(false);
 
   const wsRef         = useRef<WebSocketClient | null>(null);
   const isVotingRef   = useRef(false);
@@ -46,13 +57,25 @@ const PlanningPokerApp: React.FC = () => {
 
   useEffect(() => { isRevealedRef.current = isRevealed; }, [isRevealed]);
 
-  // ── Connect ───────────────────────────────────────────────────────────────
+  const addEmote = useCallback((userId: string, emote: string) => {
+    const id        = `${userId}-${Date.now()}-${Math.random()}`;
+    const expiresAt = Date.now() + EMOTE_DURATION;
+    setActiveEmotes(prev => ({
+      ...prev,
+      [userId]: [...(prev[userId] ?? []), { id, emote, expiresAt }],
+    }));
+    setTimeout(() => {
+      setActiveEmotes(prev => ({
+        ...prev,
+        [userId]: (prev[userId] ?? []).filter(e => e.id !== id),
+      }));
+    }, EMOTE_DURATION);
+  }, []);
+
   const startConnection = useCallback((roomId: string, user: User) => {
     console.log('[App] startConnection roomId=', roomId, 'user=', user.id, 'spectator=', user.isSpectator);
     sessionRef.current = { roomId, user };
-
     if (wsRef.current) { wsRef.current.disconnect(); wsRef.current = null; }
-
     setIsOnTable(false);
     setStatusMsg('Connecting...');
 
@@ -75,7 +98,6 @@ const PlanningPokerApp: React.FC = () => {
       .onMessage((data: any) => {
         console.log('[App] msg type=', data.type);
         const s = sessionRef.current;
-
         switch (data.type) {
           case 'connected': break;
 
@@ -83,16 +105,12 @@ const PlanningPokerApp: React.FC = () => {
             console.log('[App] joined success=', data.success);
             if (data.success && data.room) {
               const list: User[] = Array.isArray(data.room.users)
-                ? data.room.users
-                : Object.values(data.room.users ?? {});
+                ? data.room.users : Object.values(data.room.users ?? {});
               setUsers(list);
               setIsRevealed(!!data.room.state?.isRevealed);
               if (s) {
                 const me = list.find(u => u.id === s.user.id);
-                if (me) {
-                  setCurrentUser(me);
-                  sessionRef.current = { ...s, user: me };
-                }
+                if (me) { setCurrentUser(me); sessionRef.current = { ...s, user: me }; }
                 setIsOnTable(true);
                 setStatusMsg(null);
               }
@@ -107,8 +125,7 @@ const PlanningPokerApp: React.FC = () => {
             const room = data.data;
             if (!room || !s || room.id !== s.roomId) break;
             const list: User[] = Array.isArray(room.users)
-              ? room.users
-              : Object.values(room.users ?? {});
+              ? room.users : Object.values(room.users ?? {});
             setUsers(list);
             setIsRevealed(!!room.isRevealed);
 
@@ -116,7 +133,6 @@ const PlanningPokerApp: React.FC = () => {
               setAnimateReveal(true);
               setTimeout(() => setAnimateReveal(false), 1000);
 
-              // Check for consensus — all non-spectator players voted the same value
               const votes = list
                 .filter(u => !u.isSpectator && u.vote !== null)
                 .map(u => u.vote);
@@ -138,6 +154,12 @@ const PlanningPokerApp: React.FC = () => {
             break;
           }
 
+          case 'emote': {
+            const { userId, emote } = data.data ?? {};
+            if (userId && emote) addEmote(userId, emote);
+            break;
+          }
+
           case 'error':
             setApiError(data.message || 'Server error');
             break;
@@ -148,37 +170,32 @@ const PlanningPokerApp: React.FC = () => {
       });
 
     client.connect(WS_URL);
-  }, []);
+  }, [addEmote]);
 
-  // ── Toggle spectator / player ─────────────────────────────────────────────
+  const handleSendEmote = useCallback((emote: string) => {
+    if (!currentUser || !roomId || !isConnected || !isOnTable) return;
+    wsRef.current?.send('emote', { roomId, userId: currentUser.id, emote });
+    addEmote(currentUser.id, emote);
+    setEmotePickerOpen(false);
+  }, [currentUser, roomId, isConnected, isOnTable, addEmote]);
+
   const handleToggleRole = useCallback(async () => {
     if (!currentUser || !roomId || !isConnected || isTogglingRole) return;
     setIsTogglingRole(true);
-
-    const updatedUser: User = {
-      ...currentUser,
-      isSpectator: !currentUser.isSpectator,
-      vote: null,
-    };
-
+    const updatedUser: User = { ...currentUser, isSpectator: !currentUser.isSpectator, vote: null };
     sessionRef.current = { roomId, user: updatedUser };
     wsRef.current?.send('join', { roomId, user: updatedUser });
-
     setCurrentUser(updatedUser);
     setTimeout(() => setIsTogglingRole(false), 600);
   }, [currentUser, roomId, isConnected, isTogglingRole]);
 
-  // ── Mount: restore session ────────────────────────────────────────────────
   useEffect(() => {
     const params    = new URLSearchParams(window.location.search);
     const urlRoomId = params.get('room');
-
     if (!urlRoomId) { setIsInitializing(false); return; }
     setRoomId(urlRoomId);
-
     const savedUid = localStorage.getItem(`poker_user_id_${urlRoomId}`);
     const savedRaw = savedUid ? localStorage.getItem(`poker_user_${savedUid}`) : null;
-
     if (savedRaw) {
       try {
         const parsed   = JSON.parse(savedRaw) as User;
@@ -197,10 +214,8 @@ const PlanningPokerApp: React.FC = () => {
       }
     }
     setIsInitializing(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Persist user ──────────────────────────────────────────────────────────
   useEffect(() => {
     if (currentUser && roomId) {
       localStorage.setItem(`poker_user_${currentUser.id}`, JSON.stringify(currentUser));
@@ -210,37 +225,22 @@ const PlanningPokerApp: React.FC = () => {
 
   useEffect(() => { return () => { wsRef.current?.disconnect(); }; }, []);
 
-  // ── Handlers ──────────────────────────────────────────────────────────────
   const genId = () => Math.random().toString(36).substring(2, 15);
 
   const handleJoin = useCallback(async (userName: string, asSpectator: boolean) => {
-    setIsLoading(true);
-    setApiError(null);
-    try {
-      await axios.get(`${API_BASE_URL}/api/test`);
-    } catch {
-      setApiError('Could not reach server. Is the backend running?');
-      setIsLoading(false);
-      return;
-    }
-
-    const newUser: User = {
-      id: genId(), name: userName, vote: null,
-      isSpectator: asSpectator,
-      joinedAt: Date.now(), lastUpdated: Date.now(),
-    };
+    setIsLoading(true); setApiError(null);
+    try { await axios.get(`${API_BASE_URL}/api/test`); }
+    catch { setApiError('Could not reach server. Is the backend running?'); setIsLoading(false); return; }
+    const newUser: User = { id: genId(), name: userName, vote: null, isSpectator: asSpectator, joinedAt: Date.now(), lastUpdated: Date.now() };
     setCurrentUser(newUser);
     localStorage.setItem('planning_poker_username', userName);
-
     let rid = roomId;
     if (!rid) {
-      rid = genId();
-      setRoomId(rid);
+      rid = genId(); setRoomId(rid);
       const url = new URL(window.location.href);
       url.searchParams.set('room', rid);
       window.history.replaceState({}, '', url.toString());
     }
-
     startConnection(rid, newUser);
     setIsLoading(false);
   }, [roomId, startConnection]);
@@ -249,25 +249,21 @@ const PlanningPokerApp: React.FC = () => {
     if (!currentUser || !roomId) return;
     if (!window.confirm('Leave this room?')) return;
     wsRef.current?.send('leave', { roomId, userId: currentUser.id });
-    wsRef.current?.disconnect();
-    wsRef.current = null;
-    sessionRef.current = null;
-    localStorage.removeItem(`poker_user_${currentUser.id}`);
-    localStorage.removeItem(`poker_user_id_${roomId}`);
+    wsRef.current?.disconnect(); wsRef.current = null; sessionRef.current = null;
+    localStorage.removeItem(`poker_user_${currentUser.id}`); localStorage.removeItem(`poker_user_id_${roomId}`);
     setCurrentUser(null); setUsers([]); setRoomId(null);
     setIsConnected(false); setIsRevealed(false);
     setIsOnTable(false); setApiError(null); setStatusMsg(null); setCopied(false);
+    setActiveEmotes({});
     const url = new URL(window.location.href);
-    url.searchParams.delete('room');
-    window.history.replaceState({}, '', url.toString());
+    url.searchParams.delete('room'); window.history.replaceState({}, '', url.toString());
   }, [currentUser, roomId]);
 
   const handleSelectCard = useCallback((value: string) => {
     if (!currentUser || !roomId || !isOnTable || !isConnected || isRevealed) return;
     if (currentUser.isSpectator) return;
     if (isVotingRef.current || isSelectingCard) return;
-    isVotingRef.current = true;
-    setIsSelectingCard(true);
+    isVotingRef.current = true; setIsSelectingCard(true);
     const prev = currentUser.vote;
     setCurrentUser(u => u ? { ...u, vote: value } : null);
     if (!wsRef.current?.send('vote', { roomId, userId: currentUser.id, vote: value })) {
@@ -303,16 +299,13 @@ const PlanningPokerApp: React.FC = () => {
       .catch(() => setApiError('Could not copy link.'));
   }, [roomId]);
 
-  // ── Derived ───────────────────────────────────────────────────────────────
   const players      = users.filter(u => !u.isSpectator);
   const isSpectator  = currentUser?.isSpectator ?? false;
-  const numericVotes = players
-    .map(u => u.vote)
+  const numericVotes = players.map(u => u.vote)
     .filter((v): v is string => v !== null && v !== '?' && v !== '☕' && !isNaN(Number(v)))
     .map(Number);
   const allVoted = players.length > 0 && players.every(u => u.vote !== null);
 
-  // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 to-indigo-950 text-white relative overflow-hidden">
       <StarryBackground />
@@ -324,34 +317,23 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
 
-        {/* Registration */}
         {!currentUser && !isInitializing && (
           <div className="flex-1 flex items-center justify-center px-4">
             <div className="w-full max-w-md">
               <h1 className="text-4xl font-bold text-center mb-10 drop-shadow-lg">Planning Poker</h1>
               {apiError && <div className="mb-4"><ErrorMessage message={apiError} onRetry={() => setApiError(null)} /></div>}
-              <UserRegistration
-                onJoin={handleJoin}
-                existingUsers={users.map(u => u.name)}
-                roomId={roomId}
-                disabled={isLoading}
-              />
+              <UserRegistration onJoin={handleJoin} existingUsers={users.map(u => u.name)} roomId={roomId} disabled={isLoading} />
             </div>
           </div>
         )}
 
-        {/* Game */}
         {currentUser && !isInitializing && (
           <div className="flex flex-col h-full overflow-hidden">
 
-            {/* Top bar */}
             <div className="flex-shrink-0 px-4 pt-3 pb-2">
               <RoomManager
-                userName={currentUser.name}
-                roomId={roomId || ''}
-                onLeaveRoom={handleLeave}
-                onCopyLink={copyLink}
-                copied={copied}
+                userName={currentUser.name} roomId={roomId || ''}
+                onLeaveRoom={handleLeave} onCopyLink={copyLink} copied={copied}
                 isSpectator={isSpectator}
                 onToggleRole={isOnTable ? handleToggleRole : undefined}
                 isTogglingRole={isTogglingRole}
@@ -364,7 +346,6 @@ const PlanningPokerApp: React.FC = () => {
               </div>
             )}
 
-            {/* Reconnecting pill — fixed height 40px always so table never shifts */}
             <div className="flex-shrink-0 flex items-center justify-center" style={{ height: 40 }}>
               {!isOnTable && (
                 <div className="inline-flex items-center gap-3 px-5 py-2 bg-indigo-950/80 border border-indigo-600/40 rounded-full shadow-lg backdrop-blur-sm">
@@ -395,14 +376,13 @@ const PlanningPokerApp: React.FC = () => {
                   currentUser={currentUser.id}
                   isRevealed={isRevealed}
                   animateReveal={animateReveal}
+                  activeEmotes={activeEmotes}
                 />
               </div>
             </div>
 
-            {/* Bottom panel */}
-            <div className="flex-shrink-0 border-t border-indigo-900/40 bg-gray-900/30 backdrop-blur-sm px-4 pt-3 pb-4" style={{ height: 260 }}>
+            <div className="flex-shrink-0 border-t border-indigo-900/40 bg-gray-900/30 backdrop-blur-sm px-4 pt-3 pb-4 relative" style={{ height: 260 }}>
 
-              {/* Card deck / results / spectator view — 168px slot */}
               <div style={{ height: 168 }}>
                 {isSpectator ? (
                   <div className="flex flex-col items-center justify-center h-full gap-4">
@@ -441,8 +421,42 @@ const PlanningPokerApp: React.FC = () => {
                 )}
               </div>
 
-              {/* Button row — 52px */}
-              <div className="flex justify-center gap-3" style={{ height: 52 }}>
+              <div className="flex justify-center items-center gap-3" style={{ height: 52 }}>
+                {isOnTable && !isSpectator && (
+                  <div className="relative">
+                    {emotePickerOpen && (
+                      <div className="absolute bottom-14 left-1/2 -translate-x-1/2 p-3 bg-gray-900/96 border border-indigo-700/50 rounded-2xl shadow-2xl backdrop-blur-sm z-20"
+                        style={{ minWidth: 220 }}>
+                        <div className="grid grid-cols-4 gap-2">
+                          {EMOTES.map(emote => (
+                            <button
+                              key={emote}
+                              onClick={() => handleSendEmote(emote)}
+                              disabled={!isConnected}
+                              className="flex items-center justify-center rounded-xl border border-indigo-800/30 bg-indigo-950/60 hover:bg-indigo-700/60 hover:border-indigo-500/60 hover:scale-110 active:scale-95 transition-all duration-150 disabled:opacity-30 disabled:cursor-not-allowed"
+                              style={{ width: 48, height: 48, fontSize: 24 }}
+                            >
+                              {emote}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <button
+                      onClick={() => setEmotePickerOpen(o => !o)}
+                      className={`flex items-center justify-center rounded-xl border transition-all duration-150 hover:scale-105 active:scale-95 ${
+                        emotePickerOpen
+                          ? 'bg-indigo-700/80 border-indigo-500/70 shadow-lg'
+                          : 'bg-indigo-950/60 border-indigo-800/40 hover:bg-indigo-800/50 hover:border-indigo-600/50'
+                      }`}
+                      style={{ width: 42, height: 42, fontSize: 22 }}
+                      title="Send a reaction"
+                    >
+                      {emotePickerOpen ? '✕' : '😊'}
+                    </button>
+                  </div>
+                )}
+
                 {!isRevealed && allVoted && isOnTable && !isSpectator && (
                   <button
                     onClick={handleReveal}
@@ -456,7 +470,6 @@ const PlanningPokerApp: React.FC = () => {
                     Reveal Cards
                   </button>
                 )}
-
                 {isRevealed && !isSpectator && (
                   <button
                     onClick={handleNewRound}
@@ -475,7 +488,7 @@ const PlanningPokerApp: React.FC = () => {
         )}
       </div>
 
-      {/* Spectators overlay — fixed bottom right */}
+      {/* Spectators overlay */}
       {currentUser && !isInitializing && users.some(u => u.isSpectator) && (
         <div className="fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2">
           <div className="bg-gray-900/80 backdrop-blur-sm border border-indigo-800/40 rounded-xl px-4 py-3 shadow-xl min-w-[160px]">

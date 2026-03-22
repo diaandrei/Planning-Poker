@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 interface User {
   id: string;
@@ -8,56 +8,50 @@ interface User {
   joinedAt: number;
 }
 
+interface ActiveEmote {
+  id: string;
+  emote: string;
+  expiresAt: number;
+}
+
 interface PokerTableProps {
   users: User[];
   currentUser: string;
   isRevealed: boolean;
   animateReveal?: boolean;
+  activeEmotes?: Record<string, ActiveEmote[]>;
 }
 
-// Fixed layout constants — nothing ever changes at runtime
-const CARD_W = 80;
-const CARD_H = 112;
-const NAME_H = 40;
-const SLOT_H = CARD_H + NAME_H;
-
-const TABLE_W = 620;
-const TABLE_H = 260;
-
-const RX = TABLE_W / 2 + CARD_W * 0.72;
-const RY = TABLE_H / 2 + CARD_H * 0.72;
-
+const CARD_W   = 80;
+const CARD_H   = 112;
+const NAME_H   = 40;
+const SLOT_H   = CARD_H + NAME_H;
+const TABLE_W  = 620;
+const TABLE_H  = 260;
+const RX       = TABLE_W / 2 + CARD_W * 0.72;
+const RY       = TABLE_H / 2 + CARD_H * 0.72;
 const CANVAS_H = TABLE_H + SLOT_H * 2 + 40;
-const CY = CANVAS_H / 2;
+const CY       = CANVAS_H / 2;
 
 const PokerTable: React.FC<PokerTableProps> = ({
-  users,
-  currentUser,
-  isRevealed,
-  animateReveal = false,
+  users, currentUser, isRevealed, animateReveal = false, activeEmotes = {},
 }) => {
-  const players   = users.filter(u => !u.isSpectator);
-  const spectators = users.filter(u => u.isSpectator);
-
-  const calculateAverage = () => {
-    if (!isRevealed) return null;
-    const numeric = players
-      .filter(u => u.vote !== null && u.vote !== '?' && u.vote !== '☕' && !isNaN(Number(u.vote)))
-      .map(u => Number(u.vote));
-    if (numeric.length === 0) return 'N/A';
-    return (numeric.reduce((a, b) => a + b, 0) / numeric.length).toFixed(1);
-  };
-
-  const average    = calculateAverage();
+  const players    = users.filter(u => !u.isSpectator);
   const votedCount = players.filter(u => u.vote !== null).length;
   const allVoted   = players.length > 0 && votedCount === players.length;
 
-  const positions = Array.from({ length: players.length }).map((_, i) => {
+  const average = (() => {
+    if (!isRevealed) return null;
+    const nums = players
+      .filter(u => u.vote !== null && u.vote !== '?' && u.vote !== '☕' && !isNaN(Number(u.vote)))
+      .map(u => Number(u.vote));
+    if (!nums.length) return 'N/A';
+    return (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1);
+  })();
+
+  const positions = players.map((_, i) => {
     const angle = (i / players.length) * Math.PI * 2 - Math.PI / 2;
-    return {
-      x: Math.cos(angle) * RX,
-      y: CY + Math.sin(angle) * RY,
-    };
+    return { x: Math.cos(angle) * RX, y: CY + Math.sin(angle) * RY };
   });
 
   return (
@@ -74,10 +68,7 @@ const PokerTable: React.FC<PokerTableProps> = ({
           }
         `}>
           {isRevealed ? (
-            <>
-              <span className="text-indigo-400">✦</span>
-              Average:&nbsp;<strong className="text-white text-xl">{average ?? 'N/A'}</strong>
-            </>
+            <><span className="text-indigo-400">✦</span> Average:&nbsp;<strong className="text-white text-xl">{average ?? 'N/A'}</strong></>
           ) : allVoted ? (
             <><span className="text-emerald-400">✓</span> All voted — ready to reveal!</>
           ) : (
@@ -89,15 +80,11 @@ const PokerTable: React.FC<PokerTableProps> = ({
         </div>
       </div>
 
-      {/* Table canvas — fixed height */}
-      <div
-        className="relative w-full flex-shrink-0 overflow-visible"
-        style={{ height: CANVAS_H }}
-      >
+      {/* Canvas — fixed height */}
+      <div className="relative w-full flex-shrink-0 overflow-visible" style={{ height: CANVAS_H }}>
         {/* Glow */}
         <div className="absolute pointer-events-none" style={{
-          left: '50%', top: CY,
-          transform: 'translate(-50%, -50%)',
+          left: '50%', top: CY, transform: 'translate(-50%, -50%)',
           width: TABLE_W + 240, height: TABLE_H + 160,
           background: 'radial-gradient(ellipse, rgba(79,70,229,0.18) 0%, transparent 65%)',
           borderRadius: '50%',
@@ -105,89 +92,100 @@ const PokerTable: React.FC<PokerTableProps> = ({
 
         {/* Table felt */}
         <div className="absolute" style={{
-          left: '50%', top: CY,
-          transform: 'translate(-50%, -50%)',
-          width: TABLE_W, height: TABLE_H,
-          borderRadius: '50%',
+          left: '50%', top: CY, transform: 'translate(-50%, -50%)',
+          width: TABLE_W, height: TABLE_H, borderRadius: '50%',
           background: 'radial-gradient(ellipse at 40% 35%, rgba(79,70,229,0.3) 0%, rgba(49,46,129,0.24) 55%, rgba(17,14,55,0.4) 100%)',
           border: '2px solid rgba(99,102,241,0.3)',
-          boxShadow: [
-            'inset 0 0 50px rgba(79,70,229,0.12)',
-            'inset 0 -6px 24px rgba(0,0,0,0.28)',
-            '0 0 100px rgba(67,56,202,0.14)',
-            '0 16px 48px rgba(0,0,0,0.55)',
-          ].join(', '),
+          boxShadow: 'inset 0 0 50px rgba(79,70,229,0.12), inset 0 -6px 24px rgba(0,0,0,0.28), 0 16px 48px rgba(0,0,0,0.55)',
         }}>
           <div style={{ position: 'absolute', inset: '8%', borderRadius: '50%', border: '1px solid rgba(99,102,241,0.12)', pointerEvents: 'none' }} />
           <div className="absolute inset-0 flex flex-col items-center justify-center select-none gap-1">
             {users.length === 0 ? (
-              <>
-                <div className="text-4xl opacity-20">🃏</div>
-                <p className="text-indigo-500/40 text-sm tracking-wide mt-1">Share link to invite</p>
-              </>
+              <><div className="text-4xl opacity-20">🃏</div><p className="text-indigo-500/40 text-sm mt-1">Share link to invite</p></>
             ) : isRevealed ? (
-              <>
-                <p className="text-indigo-400/60 text-xs tracking-widest uppercase font-medium">Average</p>
-                <p className="text-white font-black leading-none text-5xl">{average}</p>
-              </>
+              <><p className="text-indigo-400/60 text-xs tracking-widest uppercase font-medium">Average</p>
+                <p className="text-white font-black leading-none text-5xl">{average}</p></>
             ) : (
-              <>
-                <p className="text-white font-black leading-none text-5xl">
+              <><p className="text-white font-black leading-none text-5xl">
                   {votedCount}<span className="text-indigo-500/50 text-3xl">/{players.length}</span>
                 </p>
-                <p className="text-indigo-400/40 text-xs tracking-widest uppercase font-medium mt-1">voted</p>
-              </>
+                <p className="text-indigo-400/40 text-xs tracking-widest uppercase font-medium mt-1">voted</p></>
             )}
           </div>
         </div>
 
-        {/* Player cards around the oval */}
-        {players.map((user, index) => {
-          const pos  = positions[index];
-          const isMe = user.id === currentUser;
+        {/* Player slots */}
+        {players.map((user, i) => {
+          const pos    = positions[i];
+          const isMe   = user.id === currentUser;
+          const emotes = activeEmotes[user.id] ?? [];
+
           return (
-            <div
-              key={user.id}
-              className="absolute flex flex-col items-center"
-              style={{
-                left: '50%',
-                top: pos.y,
-                transform: `translate(calc(-50% + ${pos.x}px), -50%)`,
-                zIndex: isMe ? 10 : 5,
-              }}
+            <div key={user.id} className="absolute flex flex-col items-center"
+              style={{ left: '50%', top: pos.y, transform: `translate(calc(-50% + ${pos.x}px), -50%)`, zIndex: isMe ? 10 : 5 }}
             >
-              <TableCard
-                value={user.vote}
-                isRevealed={isRevealed}
-                isMe={isMe}
-                animateReveal={animateReveal}
-                userName={user.name}
-              />
+              {/* Emote bubble area — fixed 48px height so card never shifts */}
+              <div className="relative flex items-end justify-center" style={{ height: 48, width: CARD_W + 20, marginBottom: 4 }}>
+                {emotes.map(ae => (
+                  <EmoteBubble key={ae.id} emote={ae.emote} expiresAt={ae.expiresAt} />
+                ))}
+              </div>
+
+              <TableCard value={user.vote} isRevealed={isRevealed} isMe={isMe} animateReveal={animateReveal} userName={user.name} />
+
               <div className="mt-1.5 text-center" style={{ width: CARD_W + 20 }}>
-                <p className={`text-sm font-semibold truncate leading-tight ${isMe ? 'text-white' : 'text-indigo-300/80'}`}>
-                  {user.name}
-                </p>
+                <p className={`text-sm font-semibold truncate leading-tight ${isMe ? 'text-white' : 'text-indigo-300/80'}`}>{user.name}</p>
                 {isMe && <p className="text-indigo-500/60 text-xs leading-none mt-0.5">you</p>}
               </div>
             </div>
           );
         })}
       </div>
-
-
     </div>
   );
 };
 
-interface TableCardProps {
-  value: string | null;
-  isRevealed: boolean;
-  isMe: boolean;
-  animateReveal: boolean;
-  userName: string;
-}
+// Emote bubble — floats up and fades out
+const EmoteBubble: React.FC<{ emote: string; expiresAt: number }> = ({ emote, expiresAt }) => {
+  const [style, setStyle] = useState<React.CSSProperties>({ opacity: 1, transform: 'translateY(0px) scale(1)' });
 
-const TableCard: React.FC<TableCardProps> = ({ value, isRevealed, isMe, animateReveal, userName }) => {
+  useEffect(() => {
+    const total   = expiresAt - Date.now();
+    const start   = Date.now();
+    let raf: number;
+
+    const tick = () => {
+      const elapsed  = Date.now() - start;
+      const progress = Math.min(elapsed / total, 1);
+      const y        = -(progress * 44);
+      const scale    = progress < 0.15 ? 1 + progress * 2 : 1.3 - (progress - 0.15) * 0.3; // pop then settle
+      const opacity  = progress > 0.55 ? Math.max(0, 1 - (progress - 0.55) / 0.45) : 1;
+
+      setStyle({ opacity, transform: `translateY(${y}px) scale(${scale.toFixed(2)})` });
+      if (progress < 1) raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [expiresAt]);
+
+  return (
+    <span className="absolute bottom-0 pointer-events-none select-none" style={{
+      ...style,
+      fontSize: 28,
+      filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.6))',
+      lineHeight: 1,
+    }}>
+      {emote}
+    </span>
+  );
+};
+
+// Table card
+const TableCard: React.FC<{
+  value: string | null; isRevealed: boolean; isMe: boolean;
+  animateReveal: boolean; userName: string;
+}> = ({ value, isRevealed, isMe, animateReveal, userName }) => {
   const [flipped, setFlipped] = useState(isRevealed && value !== null);
 
   useEffect(() => {
@@ -197,16 +195,12 @@ const TableCard: React.FC<TableCardProps> = ({ value, isRevealed, isMe, animateR
     }
   }, [animateReveal, value]);
 
-  useEffect(() => {
-    setFlipped(isRevealed && value !== null);
-  }, [isRevealed, value]);
+  useEffect(() => { setFlipped(isRevealed && value !== null); }, [isRevealed, value]);
 
   const initials = (() => {
     if (!userName) return '?';
-    const parts = userName.trim().split(' ');
-    return parts.length > 1
-      ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-      : userName.trim().substring(0, 2).toUpperCase();
+    const p = userName.trim().split(' ');
+    return p.length > 1 ? (p[0][0] + p[p.length-1][0]).toUpperCase() : userName.trim().substring(0, 2).toUpperCase();
   })();
 
   const base: React.CSSProperties = {
@@ -215,36 +209,26 @@ const TableCard: React.FC<TableCardProps> = ({ value, isRevealed, isMe, animateR
     alignItems: 'center', justifyContent: 'center',
   };
 
-  if (value === null) {
-    return (
-      <div style={{ ...base, background: 'rgba(30,27,75,0.2)', border: `1.5px dashed rgba(99,102,241,${isMe ? '0.4' : '0.2'})` }}>
-        <div style={{ width: 10, height: 10, borderRadius: '50%', background: `rgba(99,102,241,${isMe ? '0.4' : '0.18'})` }} />
-      </div>
-    );
-  }
+  if (value === null) return (
+    <div style={{ ...base, background: 'rgba(30,27,75,0.2)', border: `1.5px dashed rgba(99,102,241,${isMe ? '0.4' : '0.2'})` }}>
+      <div style={{ width: 10, height: 10, borderRadius: '50%', background: `rgba(99,102,241,${isMe ? '0.4' : '0.18'})` }} />
+    </div>
+  );
 
-  if (!flipped) {
-    return (
-      <div style={{
-        ...base,
-        background: 'linear-gradient(150deg, #4338ca 0%, #5b21b6 100%)',
-        border: `2px solid ${isMe ? 'rgba(165,180,252,0.85)' : 'rgba(99,102,241,0.55)'}`,
-        boxShadow: isMe ? '0 0 28px rgba(99,102,241,0.65), 0 8px 24px rgba(0,0,0,0.45)' : '0 5px 18px rgba(0,0,0,0.45)',
-      }}>
-        <div style={{ position: 'absolute', inset: 6, borderRadius: 8, border: '1px solid rgba(255,255,255,0.08)', background: 'repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(255,255,255,0.025) 6px, rgba(255,255,255,0.025) 12px)' }} />
-        <span style={{ fontSize: 20, fontWeight: 800, color: 'rgba(255,255,255,0.92)', zIndex: 1 }}>{initials}</span>
-        <span style={{ position: 'absolute', bottom: 8, fontSize: 12, color: 'rgba(165,180,252,0.55)', zIndex: 1 }}>✓</span>
-      </div>
-    );
-  }
+  if (!flipped) return (
+    <div style={{ ...base, background: 'linear-gradient(150deg, #4338ca 0%, #5b21b6 100%)',
+      border: `2px solid ${isMe ? 'rgba(165,180,252,0.85)' : 'rgba(99,102,241,0.55)'}`,
+      boxShadow: isMe ? '0 0 28px rgba(99,102,241,0.65), 0 8px 24px rgba(0,0,0,0.45)' : '0 5px 18px rgba(0,0,0,0.45)' }}>
+      <div style={{ position: 'absolute', inset: 6, borderRadius: 8, border: '1px solid rgba(255,255,255,0.08)', background: 'repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(255,255,255,0.025) 6px, rgba(255,255,255,0.025) 12px)' }} />
+      <span style={{ fontSize: 20, fontWeight: 800, color: 'rgba(255,255,255,0.92)', zIndex: 1 }}>{initials}</span>
+      <span style={{ position: 'absolute', bottom: 8, fontSize: 12, color: 'rgba(165,180,252,0.55)', zIndex: 1 }}>✓</span>
+    </div>
+  );
 
   return (
-    <div style={{
-      ...base,
-      background: 'linear-gradient(150deg, #1e1b4b 0%, #312e81 100%)',
+    <div style={{ ...base, background: 'linear-gradient(150deg, #1e1b4b 0%, #312e81 100%)',
       border: '2px solid rgba(129,140,248,0.7)',
-      boxShadow: '0 0 32px rgba(99,102,241,0.5), 0 10px 28px rgba(0,0,0,0.55)',
-    }}>
+      boxShadow: '0 0 32px rgba(99,102,241,0.5), 0 10px 28px rgba(0,0,0,0.55)' }}>
       <span style={{ position: 'absolute', top: 7, left: 9, fontSize: 11, color: 'rgba(165,180,252,0.45)', fontWeight: 700 }}>{value}</span>
       <span style={{ fontSize: CARD_W * 0.42, fontWeight: 900, color: '#fff', lineHeight: 1 }}>{value}</span>
       <span style={{ position: 'absolute', bottom: 7, right: 9, fontSize: 11, color: 'rgba(165,180,252,0.45)', fontWeight: 700, transform: 'rotate(180deg)', display: 'block' }}>{value}</span>
