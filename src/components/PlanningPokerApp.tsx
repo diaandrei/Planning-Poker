@@ -301,6 +301,10 @@ const PlanningPokerApp: React.FC = () => {
     .filter((v): v is string => v !== null && v !== '?' && v !== '☕' && !isNaN(Number(v)))
     .map(Number);
   const allVoted = players.length > 0 && players.every(u => u.vote !== null);
+  const votedCount = players.filter(u => u.vote !== null).length;
+  const average = numericVotes.length > 0
+    ? (numericVotes.reduce((a, b) => a + b, 0) / numericVotes.length).toFixed(1)
+    : 'N/A';
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 to-indigo-950 text-white relative overflow-hidden">
@@ -338,6 +342,32 @@ const PlanningPokerApp: React.FC = () => {
                 isTogglingRole={isTogglingRole}
               />
             </div>
+
+            {/* Status pill — top-right, below Spectate button */}
+            {isOnTable && (
+              <div className="flex-shrink-0 flex justify-end px-4 mt-1 mb-1" style={{ paddingRight: 460 }}>
+                <div className={`
+                  inline-flex items-center gap-2.5 px-5 py-2 rounded-full font-semibold border transition-colors duration-300 text-sm
+                  ${allVoted && !isRevealed
+                    ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 shadow-lg shadow-emerald-500/10'
+                    : isRevealed
+                      ? 'bg-indigo-950/80 border-indigo-500/50 text-indigo-200'
+                      : 'bg-gray-900/60 border-gray-700/40 text-gray-400'
+                  }
+                `}>
+                  {isRevealed ? (
+                    <><span className="text-indigo-400">✦</span> Average:&nbsp;<strong className="text-white text-lg">{average}</strong></>
+                  ) : allVoted ? (
+                    <><span className="text-emerald-400">✓</span> All voted — ready to reveal!</>
+                  ) : (
+                    <>
+                      <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${votedCount > 0 ? 'bg-indigo-400' : 'bg-gray-600'}`} />
+                      {players.length === 0 ? 'Waiting for players' : `${votedCount} / ${players.length} voted`}
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
 
             {apiError && (
               <div className="flex-shrink-0 mx-4 mb-1">

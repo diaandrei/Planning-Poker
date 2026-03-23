@@ -33,8 +33,8 @@ const RY       = TABLE_H / 2 + CARD_H * 1.1;
 const CANVAS_H = TABLE_H + SLOT_H * 2 + 160;
 const CY       = CANVAS_H / 2;
 
-// The designed height including the status pill above the canvas
-const DESIGNED_TOTAL_H = 44 + 16 + CANVAS_H; // pill height + margin + canvas
+// The designed height of just the canvas (status pill moved to app bar)
+const DESIGNED_TOTAL_H = CANVAS_H;
 
 const PokerTable: React.FC<PokerTableProps> = ({
   users, currentUser, isRevealed, animateReveal = false, activeEmotes = {},
@@ -92,30 +92,6 @@ const PokerTable: React.FC<PokerTableProps> = ({
         marginBottom: scale < 1 ? -(DESIGNED_TOTAL_H * (1 - scale)) : 0,
       }}
     >
-      {/* Status pill */}
-      <div className="flex justify-center mb-4 flex-shrink-0" style={{ height: 44 }}>
-        <div className={`
-          inline-flex items-center gap-2.5 px-6 py-2 rounded-full font-semibold border transition-colors duration-300
-          ${allVoted && !isRevealed
-            ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 shadow-lg'
-            : isRevealed
-              ? 'bg-indigo-950/80 border-indigo-500/50 text-indigo-200'
-              : 'bg-gray-900/60 border-gray-700/40 text-gray-400'
-          }
-        `}>
-          {isRevealed ? (
-            <><span className="text-indigo-400">✦</span> Average:&nbsp;<strong className="text-white text-xl">{average ?? 'N/A'}</strong></>
-          ) : allVoted ? (
-            <><span className="text-emerald-400">✓</span> All voted — ready to reveal!</>
-          ) : (
-            <>
-              <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${votedCount > 0 ? 'bg-indigo-400' : 'bg-gray-600'}`} />
-              {players.length === 0 ? 'Waiting for players' : `${votedCount} / ${players.length} voted`}
-            </>
-          )}
-        </div>
-      </div>
-
       {/* Canvas — fixed height */}
       <div className="relative w-full flex-shrink-0 overflow-visible" style={{ height: CANVAS_H }}>
         {/* Glow */}
