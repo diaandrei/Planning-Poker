@@ -368,8 +368,8 @@ const PlanningPokerApp: React.FC = () => {
               )}
             </div>
 
-            {/* Table */}
-            <div className="flex-shrink-0 flex items-center justify-center px-2 overflow-visible" style={{ height: 692 }}>
+            {/* Table — FLEXIBLE: fills remaining space, scales down on small viewports */}
+            <div className="flex-1 min-h-0 flex items-center justify-center px-2 overflow-hidden">
               <div className="w-full" style={{ maxWidth: 900 }}>
                 <PokerTable
                   users={users}

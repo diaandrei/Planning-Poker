@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 
 interface User {
   id: string;
@@ -33,12 +33,38 @@ const RY       = TABLE_H / 2 + CARD_H * 1.1;
 const CANVAS_H = TABLE_H + SLOT_H * 2 + 160;
 const CY       = CANVAS_H / 2;
 
+// The designed height including the status pill above the canvas
+const DESIGNED_TOTAL_H = 44 + 16 + CANVAS_H; // pill height + margin + canvas
+
 const PokerTable: React.FC<PokerTableProps> = ({
   users, currentUser, isRevealed, animateReveal = false, activeEmotes = {},
 }) => {
   const players    = users.filter(u => !u.isSpectator);
   const votedCount = players.filter(u => u.vote !== null).length;
   const allVoted   = players.length > 0 && votedCount === players.length;
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+
+  const updateScale = useCallback(() => {
+    if (!containerRef.current) return;
+    const parent = containerRef.current.parentElement;
+    if (!parent) return;
+    const availableH = parent.clientHeight;
+    const needed = DESIGNED_TOTAL_H;
+    // Only scale down, never up — so 1440p stays exactly the same
+    const s = availableH < needed ? availableH / needed : 1;
+    setScale(s);
+  }, []);
+
+  useEffect(() => {
+    updateScale();
+    window.addEventListener('resize', updateScale);
+    return () => window.removeEventListener('resize', updateScale);
+  }, [updateScale]);
+
+  // Also recalculate when players change (layout might shift)
+  useEffect(() => { updateScale(); }, [players.length, updateScale]);
 
   const average = (() => {
     if (!isRevealed) return null;
@@ -55,7 +81,17 @@ const PokerTable: React.FC<PokerTableProps> = ({
   });
 
   return (
-    <div className="w-full flex flex-col">
+    <div
+      ref={containerRef}
+      className="w-full flex flex-col items-center"
+      style={{
+        height: DESIGNED_TOTAL_H,
+        transform: `scale(${scale})`,
+        transformOrigin: 'top center',
+        // Reserve the scaled-down space in the parent so nothing overlaps
+        marginBottom: scale < 1 ? -(DESIGNED_TOTAL_H * (1 - scale)) : 0,
+      }}
+    >
       {/* Status pill */}
       <div className="flex justify-center mb-4 flex-shrink-0" style={{ height: 44 }}>
         <div className={`
