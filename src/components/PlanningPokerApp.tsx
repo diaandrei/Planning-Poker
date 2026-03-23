@@ -326,7 +326,7 @@ const PlanningPokerApp: React.FC = () => {
 
         {/* Game */}
         {currentUser && !isInitializing && (
-          <div className="flex flex-col h-full overflow-hidden">
+          <div className="flex flex-col h-full">
 
             {/* Top bar */}
             <div className="flex-shrink-0 px-4 pt-3 pb-2">
@@ -369,7 +369,7 @@ const PlanningPokerApp: React.FC = () => {
             </div>
 
             {/* Table — FLEXIBLE: fills remaining space, scales down on small viewports */}
-            <div className="flex-1 min-h-0 flex items-center justify-center px-2 overflow-hidden">
+            <div className="flex-1 min-h-0 flex items-center justify-center px-2 overflow-visible">
               <div className="w-full" style={{ maxWidth: 900 }}>
                 <PokerTable
                   users={users}
