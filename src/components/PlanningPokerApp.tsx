@@ -209,7 +209,6 @@ const PlanningPokerApp: React.FC = () => {
       }
     }
     setIsInitializing(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -317,7 +316,6 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
 
-        {/* Registration */}
         {!currentUser && !isInitializing && (
           <div className="flex-1 flex items-center justify-center px-4">
             <div className="w-full max-w-md">
@@ -328,11 +326,9 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
 
-        {/* Game */}
         {currentUser && !isInitializing && (
           <div className="flex flex-col h-full">
 
-            {/* Top bar */}
             <div className="flex-shrink-0 px-4 pt-3 pb-2">
               <RoomManager
                 userName={currentUser.name} roomId={roomId || ''}
@@ -343,11 +339,10 @@ const PlanningPokerApp: React.FC = () => {
               />
             </div>
 
-            {/* Status pill — top-right, below Spectate button */}
-            {isOnTable && (
-              <div className="flex-shrink-0 flex justify-end px-4 mt-1 mb-1" style={{ paddingRight: 460 }}>
+            <div className="flex-shrink-0 flex justify-end items-center px-4" style={{ height: 36, paddingRight: 460 }}>
+              {isOnTable && (
                 <div className={`
-                  inline-flex items-center gap-2.5 px-5 py-2 rounded-full font-semibold border transition-colors duration-300 text-sm
+                  inline-flex items-center gap-2.5 px-5 py-1.5 rounded-full font-semibold border transition-colors duration-300 text-sm
                   ${allVoted && !isRevealed
                     ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 shadow-lg shadow-emerald-500/10'
                     : isRevealed
@@ -366,8 +361,8 @@ const PlanningPokerApp: React.FC = () => {
                     </>
                   )}
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
             {apiError && (
               <div className="flex-shrink-0 mx-4 mb-1">
@@ -375,9 +370,8 @@ const PlanningPokerApp: React.FC = () => {
               </div>
             )}
 
-            {/* Reconnecting pill — fixed height 40px always so table never shifts */}
-            <div className="flex-shrink-0 flex items-center justify-center" style={{ height: 40 }}>
-              {!isOnTable && (
+            {!isOnTable && (
+              <div className="flex-shrink-0 flex items-center justify-center py-2">
                 <div className="inline-flex items-center gap-3 px-5 py-2 bg-indigo-950/80 border border-indigo-600/40 rounded-full shadow-lg backdrop-blur-sm">
                   {!isConnected ? (
                     <>
@@ -395,11 +389,10 @@ const PlanningPokerApp: React.FC = () => {
                     </>
                   )}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            {/* Table — FLEXIBLE: fills remaining space, scales down on small viewports */}
-            <div className="flex-1 min-h-0 flex items-center justify-center px-2 overflow-visible">
+            <div className="flex-1 min-h-0 flex items-center justify-center px-2 overflow-visible relative z-10">
               <div className="w-full" style={{ maxWidth: 900 }}>
                 <PokerTable
                   users={users}
@@ -411,11 +404,8 @@ const PlanningPokerApp: React.FC = () => {
               </div>
             </div>
 
-            {/* Bottom panel — original layout preserved, emote picker floats top-right */}
-            <div className="flex-shrink-0 border-t border-indigo-900/40 bg-gray-900/30 backdrop-blur-sm px-4 pt-3 pb-4 relative" style={{ height: 260 }}>
-
-              {/* Card deck / results / spectator view — 168px slot */}
-              <div style={{ height: 168 }}>
+            <div className="flex-shrink-0 border-t border-indigo-900/40 bg-gray-900/30 backdrop-blur-sm px-4 pt-2 pb-2 relative" style={{ height: 220 }}>
+              <div style={{ height: 148 }}>
                 {isSpectator ? (
                   <div className="flex flex-col items-center justify-center h-full gap-4">
                     <div className="flex items-center gap-3 px-5 py-3 bg-indigo-950/60 border border-indigo-700/40 rounded-2xl">
@@ -449,13 +439,11 @@ const PlanningPokerApp: React.FC = () => {
                     ))}
                   </div>
                 ) : (
-                  <div style={{ height: 168 }} />
+                  <div style={{ height: 148 }} />
                 )}
               </div>
 
-              {/* Button row — 52px — emote picker lives here as a peer of action buttons */}
               <div className="flex justify-center items-center gap-3" style={{ height: 52 }}>
-                {/* Emote picker — always visible for non-spectator players on the table */}
                 {isOnTable && !isSpectator && (
                   <div className="relative">
                     {emotePickerOpen && (

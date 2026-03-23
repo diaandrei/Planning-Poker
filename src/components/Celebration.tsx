@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 
 interface CelebrationProps {
   active: boolean;
-  value: string; // the agreed-upon value
+  value: string;
 }
 
 interface Particle {

@@ -1,0 +1,115 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - src/**
+      - public/**
+      - package.json
+      - tailwind.config.js
+      - next.config.js
+
+pr:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - src/**
+      - public/**
+      - package.json
+      - tailwind.config.js
+      - next.config.js
+
+resources:
+  repositories:
+    - repository: self
+      type: github
+      name: diaandrei/Planning-Poker
+      ref: main
+
+stages:
+  - stage: Build
+    displayName: Build
+    jobs:
+      - job: Build
+        pool:
+          name: moviesagent
+          demands:
+            - Agent.Name -equals MoviesPipelineAgent
+        timeoutInMinutes: 30
+
+        steps:
+          - task: NodeTool@0
+            displayName: "Install Node.js"
+            inputs:
+              versionSpec: "22.x"
+
+          - script: mkdir -p $(Pipeline.Workspace)/.npm
+            displayName: "Ensure .npm directory exists"
+
+          - task: Cache@2
+            displayName: "Cache npm"
+            inputs:
+              key: 'npm | "$(Agent.OS)" | package-lock.json'
+              restoreKeys: |
+                npm | "$(Agent.OS)"
+              path: $(Pipeline.Workspace)/.npm
+
+          - script: |
+              npm ci --legacy-peer-deps
+            displayName: "Install Dependencies"
+            continueOnError: false
+
+          - script: |
+              npm run build
+            displayName: "Build Next.js"
+            continueOnError: false
+
+          - task: PublishPipelineArtifact@1
+            displayName: "Publish Artifact"
+            inputs:
+              targetPath: "$(System.DefaultWorkingDirectory)"
+              artifactName: "drop"
+              publishLocation: "Pipeline"
+
+  - stage: Approval
+    displayName: "Approval Before Deploy"
+    dependsOn: Build
+    jobs:
+      - job: ManualApproval
+        pool: server
+        steps:
+          - task: ManualValidation@0
+            inputs:
+              instructions: "Please approve or reject the deployment."
+
+  - stage: DeployToProduction
+    displayName: "Production"
+    dependsOn: Approval
+    condition: succeeded()
+    jobs:
+      - deployment: Deploy
+        environment: "Production"
+        pool:
+          name: moviesagent
+          demands:
+            - Agent.Name -equals MoviesPipelineAgent
+
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: "drop"
+
+                - task: AzureWebApp@1
+                  displayName: "Deploy to Azure App Service"
+                  inputs:
+                    azureSubscription: "Visual Studio Enterprise Subscription(e5855b08-7ae6-492b-b26a-0729c22fa918)"
+                    appType: "webAppLinux"
+                    appName: "PlanningPoker-Web"
+                    package: "$(Pipeline.Workspace)/drop"
+                    runtimeStack: "NODE|22-lts"
+                    startUpCommand: "npm start"

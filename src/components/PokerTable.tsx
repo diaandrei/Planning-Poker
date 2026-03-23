@@ -29,8 +29,9 @@ const SLOT_H   = CARD_H + NAME_H;
 const TABLE_W  = 620;
 const TABLE_H  = 260;
 const RX       = TABLE_W / 2 + CARD_W * 0.72;
-const RY       = TABLE_H / 2 + CARD_H * 1.1;
-const CANVAS_H = TABLE_H + SLOT_H * 2 + 160;
+const RY       = TABLE_H / 2 + CARD_H * 0.6;
+const EMOTE_H  = 32;
+const CANVAS_H = TABLE_H + SLOT_H * 2 + 80;
 const CY       = CANVAS_H / 2;
 
 // The designed height of just the canvas (status pill moved to app bar)
@@ -59,12 +60,16 @@ const PokerTable: React.FC<PokerTableProps> = ({
 
   useEffect(() => {
     updateScale();
-    window.addEventListener('resize', updateScale);
-    return () => window.removeEventListener('resize', updateScale);
+    const parent = containerRef.current?.parentElement;
+    if (!parent) {
+      window.addEventListener('resize', updateScale);
+      return () => window.removeEventListener('resize', updateScale);
+    }
+    // Use ResizeObserver for stable updates only when parent actually resizes
+    const ro = new ResizeObserver(() => updateScale());
+    ro.observe(parent);
+    return () => ro.disconnect();
   }, [updateScale]);
-
-  // Also recalculate when players change (layout might shift)
-  useEffect(() => { updateScale(); }, [players.length, updateScale]);
 
   const average = (() => {
     if (!isRevealed) return null;
@@ -137,7 +142,7 @@ const PokerTable: React.FC<PokerTableProps> = ({
               style={{ left: '50%', top: pos.y, transform: `translate(calc(-50% + ${pos.x}px), -50%)`, zIndex: isMe ? 10 : 5 }}
             >
               {/* Emote bubble area — fixed 48px height so card never shifts */}
-              <div className="relative flex items-end justify-center" style={{ height: 48, width: CARD_W + 20, marginBottom: 4 }}>
+              <div className="relative flex items-end justify-center" style={{ height: EMOTE_H, width: CARD_W + 20, marginBottom: 4 }}>
                 {emotes.map(ae => (
                   <EmoteBubble key={ae.id} emote={ae.emote} expiresAt={ae.expiresAt} />
                 ))}
@@ -169,7 +174,7 @@ const EmoteBubble: React.FC<{ emote: string; expiresAt: number }> = ({ emote, ex
     const tick = () => {
       const elapsed  = Date.now() - start;
       const progress = Math.min(elapsed / total, 1);
-      const y        = -(progress * 44);
+      const y        = -(progress * 32);
       const scale    = progress < 0.15 ? 1 + progress * 2 : 1.3 - (progress - 0.15) * 0.3; // pop then settle
       const opacity  = progress > 0.55 ? Math.max(0, 1 - (progress - 0.55) / 0.45) : 1;
 
