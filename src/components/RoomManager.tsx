@@ -24,7 +24,6 @@ const RoomManager: React.FC<RoomManagerProps> = ({
   return (
     <div className="bg-gray-900/40 backdrop-blur-sm rounded-xl p-4 shadow-lg border border-indigo-900/50">
       <div className="flex justify-between items-center">
-        {/* Left: room info */}
         <div>
           <h3 className="text-lg font-semibold text-white flex items-center">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2 text-indigo-300" viewBox="0 0 20 20" fill="currentColor">
@@ -47,10 +46,8 @@ const RoomManager: React.FC<RoomManagerProps> = ({
           </p>
         </div>
 
-        {/* Right: action buttons */}
         <div className="flex gap-3 items-center">
 
-          {/* Spectate / Join as Player toggle — left of Support */}
           {onToggleRole && (
             <button
               onClick={onToggleRole}
@@ -84,7 +81,6 @@ const RoomManager: React.FC<RoomManagerProps> = ({
             </button>
           )}
 
-          {/* Support */}
           <a
             href="https://buymeacoffee.com/andreid"
             target="_blank"
@@ -100,7 +96,6 @@ const RoomManager: React.FC<RoomManagerProps> = ({
             ☕ Support
           </a>
 
-          {/* Copy link */}
           <button
             onClick={onCopyLink}
             className="px-4 py-2 bg-indigo-900/60 text-indigo-100 rounded-lg border border-indigo-800/50

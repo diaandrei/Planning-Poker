@@ -29,9 +29,9 @@ const SLOT_H   = CARD_H + NAME_H;
 const TABLE_W  = 620;
 const TABLE_H  = 260;
 const RX       = TABLE_W / 2 + CARD_W * 0.72;
-const RY       = TABLE_H / 2 + CARD_H * 0.6;
-const EMOTE_H  = 32;
-const CANVAS_H = TABLE_H + SLOT_H * 2 + 80;
+const RY       = TABLE_H / 2 + CARD_H * 1.1;
+const EMOTE_H  = 48;
+const CANVAS_H = TABLE_H + SLOT_H * 2 + 160;
 const CY       = CANVAS_H / 2;
 
 // The designed height of just the canvas (status pill moved to app bar)
@@ -49,9 +49,11 @@ const PokerTable: React.FC<PokerTableProps> = ({
 
   const updateScale = useCallback(() => {
     if (!containerRef.current) return;
-    const parent = containerRef.current.parentElement;
-    if (!parent) return;
-    const availableH = parent.clientHeight;
+    // Go up to the flex-1 container that has the actual constrained height
+    // Structure: flex-1 > maxWidth wrapper > PokerTable
+    const flexContainer = containerRef.current.parentElement?.parentElement;
+    if (!flexContainer) return;
+    const availableH = flexContainer.clientHeight;
     const needed = DESIGNED_TOTAL_H;
     // Only scale down, never up — so 1440p stays exactly the same
     const s = availableH < needed ? availableH / needed : 1;
@@ -60,14 +62,13 @@ const PokerTable: React.FC<PokerTableProps> = ({
 
   useEffect(() => {
     updateScale();
-    const parent = containerRef.current?.parentElement;
-    if (!parent) {
+    const flexContainer = containerRef.current?.parentElement?.parentElement;
+    if (!flexContainer) {
       window.addEventListener('resize', updateScale);
       return () => window.removeEventListener('resize', updateScale);
     }
-    // Use ResizeObserver for stable updates only when parent actually resizes
     const ro = new ResizeObserver(() => updateScale());
-    ro.observe(parent);
+    ro.observe(flexContainer);
     return () => ro.disconnect();
   }, [updateScale]);
 
@@ -174,7 +175,7 @@ const EmoteBubble: React.FC<{ emote: string; expiresAt: number }> = ({ emote, ex
     const tick = () => {
       const elapsed  = Date.now() - start;
       const progress = Math.min(elapsed / total, 1);
-      const y        = -(progress * 32);
+      const y        = -(progress * 44);
       const scale    = progress < 0.15 ? 1 + progress * 2 : 1.3 - (progress - 0.15) * 0.3; // pop then settle
       const opacity  = progress > 0.55 ? Math.max(0, 1 - (progress - 0.55) / 0.45) : 1;
 
