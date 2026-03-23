@@ -29,8 +29,8 @@ const SLOT_H   = CARD_H + NAME_H;
 const TABLE_W  = 620;
 const TABLE_H  = 260;
 const RX       = TABLE_W / 2 + CARD_W * 0.72;
-const RY       = TABLE_H / 2 + CARD_H * 0.72;
-const CANVAS_H = TABLE_H + SLOT_H * 2 + 40;
+const RY       = TABLE_H / 2 + CARD_H * 1.1;
+const CANVAS_H = TABLE_H + SLOT_H * 2 + 160;
 const CY       = CANVAS_H / 2;
 
 const PokerTable: React.FC<PokerTableProps> = ({
@@ -134,8 +134,8 @@ const PokerTable: React.FC<PokerTableProps> = ({
               <TableCard value={user.vote} isRevealed={isRevealed} isMe={isMe} animateReveal={animateReveal} userName={user.name} />
 
               <div className="mt-1.5 text-center" style={{ width: CARD_W + 20 }}>
-                <p className={`text-sm font-semibold truncate leading-tight ${isMe ? 'text-white' : 'text-indigo-300/80'}`}>{user.name}</p>
-                {isMe && <p className="text-indigo-500/60 text-xs leading-none mt-0.5">you</p>}
+                <p className={`text-xs font-semibold truncate leading-tight px-1.5 py-0.5 rounded-md inline-block ${isMe ? 'text-white bg-indigo-900/60' : 'text-indigo-300/80'}`}>{user.name}</p>
+                {isMe && <p className="text-indigo-400 text-xs leading-none mt-0.5 font-medium">(you)</p>}
               </div>
             </div>
           );

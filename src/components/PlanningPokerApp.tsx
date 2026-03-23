@@ -73,7 +73,6 @@ const PlanningPokerApp: React.FC = () => {
   }, []);
 
   const startConnection = useCallback((roomId: string, user: User) => {
-    console.log('[App] startConnection roomId=', roomId, 'user=', user.id, 'spectator=', user.isSpectator);
     sessionRef.current = { roomId, user };
     if (wsRef.current) { wsRef.current.disconnect(); wsRef.current = null; }
     setIsOnTable(false);
@@ -84,25 +83,21 @@ const PlanningPokerApp: React.FC = () => {
 
     client
       .onOpen(() => {
-        console.log('[App] open → sending join');
         setIsConnected(true);
         setStatusMsg('Joining room...');
         const s = sessionRef.current!;
         client.send('join', { roomId: s.roomId, user: s.user });
       })
       .onClose(() => {
-        console.log('[App] closed');
         setIsConnected(false);
         setStatusMsg('Reconnecting...');
       })
       .onMessage((data: any) => {
-        console.log('[App] msg type=', data.type);
         const s = sessionRef.current;
         switch (data.type) {
           case 'connected': break;
 
           case 'joined': {
-            console.log('[App] joined success=', data.success);
             if (data.success && data.room) {
               const list: User[] = Array.isArray(data.room.users)
                 ? data.room.users : Object.values(data.room.users ?? {});
@@ -165,7 +160,7 @@ const PlanningPokerApp: React.FC = () => {
             break;
 
           case 'pong': break;
-          default: console.warn('[App] unknown msg:', data.type);
+          default:
         }
       });
 
@@ -214,6 +209,7 @@ const PlanningPokerApp: React.FC = () => {
       }
     }
     setIsInitializing(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -317,6 +313,7 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
 
+        {/* Registration */}
         {!currentUser && !isInitializing && (
           <div className="flex-1 flex items-center justify-center px-4">
             <div className="w-full max-w-md">
@@ -327,9 +324,11 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
 
+        {/* Game */}
         {currentUser && !isInitializing && (
           <div className="flex flex-col h-full overflow-hidden">
 
+            {/* Top bar */}
             <div className="flex-shrink-0 px-4 pt-3 pb-2">
               <RoomManager
                 userName={currentUser.name} roomId={roomId || ''}
@@ -346,6 +345,7 @@ const PlanningPokerApp: React.FC = () => {
               </div>
             )}
 
+            {/* Reconnecting pill — fixed height 40px always so table never shifts */}
             <div className="flex-shrink-0 flex items-center justify-center" style={{ height: 40 }}>
               {!isOnTable && (
                 <div className="inline-flex items-center gap-3 px-5 py-2 bg-indigo-950/80 border border-indigo-600/40 rounded-full shadow-lg backdrop-blur-sm">
@@ -381,8 +381,10 @@ const PlanningPokerApp: React.FC = () => {
               </div>
             </div>
 
+            {/* Bottom panel — original layout preserved, emote picker floats top-right */}
             <div className="flex-shrink-0 border-t border-indigo-900/40 bg-gray-900/30 backdrop-blur-sm px-4 pt-3 pb-4 relative" style={{ height: 260 }}>
 
+              {/* Card deck / results / spectator view — 168px slot */}
               <div style={{ height: 168 }}>
                 {isSpectator ? (
                   <div className="flex flex-col items-center justify-center h-full gap-4">
@@ -421,7 +423,9 @@ const PlanningPokerApp: React.FC = () => {
                 )}
               </div>
 
+              {/* Button row — 52px — emote picker lives here as a peer of action buttons */}
               <div className="flex justify-center items-center gap-3" style={{ height: 52 }}>
+                {/* Emote picker — always visible for non-spectator players on the table */}
                 {isOnTable && !isSpectator && (
                   <div className="relative">
                     {emotePickerOpen && (
