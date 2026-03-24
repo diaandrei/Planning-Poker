@@ -1,5 +1,7 @@
 # ============================================================================
 # Azure DevOps Pipeline - Planning Poker Portal (Frontend)
+# File: azure-pipelines.yml
+# Location: Place in frontend/planning-poker-portal/ root directory
 # ============================================================================
 
 trigger:
@@ -141,8 +143,8 @@ stages:
             displayName: '📤 Publish Build Artifact'
             inputs:
               targetPath: '$(System.DefaultWorkingDirectory)'
-            artifactName: 'drop'
-            publishLocation: 'Pipeline'
+              artifactName: 'drop'
+              publishLocation: 'Pipeline'
 
   - stage: Approval
     displayName: '✅ Approval Before Deploy'
