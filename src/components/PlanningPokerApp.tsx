@@ -343,29 +343,58 @@ const PlanningPokerApp: React.FC = () => {
               />
             </div>
 
-            {/* Status pill — top-right, below Spectate button */}
-            <div className="flex-shrink-0 flex justify-end items-center px-4" style={{ height: 36, paddingRight: 460 }}>
+            {/* Status pill + action button — top-right, below Spectate button */}
+            <div className="flex-shrink-0 flex justify-end items-center gap-3 px-4" style={{ height: 36, paddingRight: 460 }}>
               {isOnTable && (
-                <div className={`
-                  inline-flex items-center gap-2.5 px-5 py-1.5 rounded-full font-semibold border transition-colors duration-300 text-sm
-                  ${allVoted && !isRevealed
-                    ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 shadow-lg shadow-emerald-500/10'
-                    : isRevealed
-                      ? 'bg-indigo-950/80 border-indigo-500/50 text-indigo-200'
-                      : 'bg-gray-900/60 border-gray-700/40 text-gray-400'
-                  }
-                `}>
-                  {isRevealed ? (
-                    <><span className="text-indigo-400">✦</span> Average:&nbsp;<strong className="text-white text-lg">{average}</strong></>
-                  ) : allVoted ? (
-                    <><span className="text-emerald-400">✓</span> All voted — ready to reveal!</>
-                  ) : (
-                    <>
-                      <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${votedCount > 0 ? 'bg-indigo-400' : 'bg-gray-600'}`} />
-                      {players.length === 0 ? 'Waiting for players' : `${votedCount} / ${players.length} voted`}
-                    </>
+                <>
+                  <div className={`
+                    inline-flex items-center gap-2.5 px-5 py-1.5 rounded-full font-semibold border transition-colors duration-300 text-sm
+                    ${allVoted && !isRevealed
+                      ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300 shadow-lg shadow-emerald-500/10'
+                      : isRevealed
+                        ? 'bg-indigo-950/80 border-indigo-500/50 text-indigo-200'
+                        : 'bg-gray-900/60 border-gray-700/40 text-gray-400'
+                    }
+                  `}>
+                    {isRevealed ? (
+                      <><span className="text-indigo-400">✦</span> Average:&nbsp;<strong className="text-white text-lg">{average}</strong></>
+                    ) : allVoted ? (
+                      <><span className="text-emerald-400">✓</span> All voted — ready to reveal!</>
+                    ) : (
+                      <>
+                        <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${votedCount > 0 ? 'bg-indigo-400' : 'bg-gray-600'}`} />
+                        {players.length === 0 ? 'Waiting for players' : `${votedCount} / ${players.length} voted`}
+                      </>
+                    )}
+                  </div>
+
+                  {/* Reveal / New Round button — right next to the pill */}
+                  {!isRevealed && allVoted && !isSpectator && (
+                    <button
+                      onClick={handleReveal}
+                      disabled={!isConnected}
+                      className="px-5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full font-bold text-sm shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 hover:scale-105 active:scale-95"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/>
+                        <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd"/>
+                      </svg>
+                      Reveal
+                    </button>
                   )}
-                </div>
+                  {isRevealed && !isSpectator && (
+                    <button
+                      onClick={handleNewRound}
+                      disabled={!isConnected}
+                      className="px-5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-full font-bold text-sm shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 hover:scale-105 active:scale-95"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path fillRule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clipRule="evenodd"/>
+                      </svg>
+                      New Round
+                    </button>
+                  )}
+                </>
               )}
             </div>
 
@@ -412,7 +441,7 @@ const PlanningPokerApp: React.FC = () => {
             </div>
 
             {/* Bottom panel */}
-            <div className="flex-shrink-0 border-t border-indigo-900/40 bg-gray-900/30 backdrop-blur-sm px-4 pt-1 pb-1 relative" style={{ height: 185, zIndex: 5 }}>
+            <div className="flex-shrink-0 border-t border-indigo-900/40 bg-gray-900/30 backdrop-blur-sm px-4 pt-1 pb-1 relative" style={{ height: 170, zIndex: 5 }}>
 
               {/* Card deck / results / spectator view — 132px slot */}
               <div style={{ height: 132 }}>
@@ -453,13 +482,12 @@ const PlanningPokerApp: React.FC = () => {
                 )}
               </div>
 
-              {/* Button row */}
-              <div className="flex justify-center items-center gap-3" style={{ height: 44 }}>
-                {/* Emote picker — always visible for non-spectator players on the table */}
+              {/* Emoji row — centered, just the emote picker */}
+              <div className="flex justify-center items-center" style={{ height: 32 }}>
                 {isOnTable && !isSpectator && (
                   <div className="relative">
                     {emotePickerOpen && (
-                      <div className="absolute bottom-14 left-1/2 -translate-x-1/2 p-3 bg-gray-900/96 border border-indigo-700/50 rounded-2xl shadow-2xl backdrop-blur-sm z-20"
+                      <div className="absolute bottom-12 left-1/2 -translate-x-1/2 p-3 bg-gray-900/96 border border-indigo-700/50 rounded-2xl shadow-2xl backdrop-blur-sm z-20"
                         style={{ minWidth: 220 }}>
                         <div className="grid grid-cols-4 gap-2">
                           {EMOTES.map(emote => (
@@ -483,38 +511,12 @@ const PlanningPokerApp: React.FC = () => {
                           ? 'bg-indigo-700/80 border-indigo-500/70 shadow-lg'
                           : 'bg-indigo-950/60 border-indigo-800/40 hover:bg-indigo-800/50 hover:border-indigo-600/50'
                       }`}
-                      style={{ width: 42, height: 42, fontSize: 22 }}
+                      style={{ width: 36, height: 36, fontSize: 20 }}
                       title="Send a reaction"
                     >
                       {emotePickerOpen ? '✕' : '😊'}
                     </button>
                   </div>
-                )}
-
-                {!isRevealed && allVoted && isOnTable && !isSpectator && (
-                  <button
-                    onClick={handleReveal}
-                    disabled={!isConnected}
-                    className="px-8 py-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold shadow-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                      <path d="M10 12a2 2 0 100-4 2 2 0 000 4z"/>
-                      <path fillRule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd"/>
-                    </svg>
-                    Reveal Cards
-                  </button>
-                )}
-                {isRevealed && !isSpectator && (
-                  <button
-                    onClick={handleNewRound}
-                    disabled={!isConnected}
-                    className="px-8 py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl font-bold shadow-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                      <path fillRule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clipRule="evenodd"/>
-                    </svg>
-                    New Round
-                  </button>
                 )}
               </div>
             </div>
