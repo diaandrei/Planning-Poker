@@ -1,5 +1,5 @@
 # Azure DevOps Pipeline - Planning Poker Portal (Frontend)
-# File: azure-pipelines.yml (in frontend/planning-poker-portal/ root)
+# File: azure-pipelines.yml (place in frontend/planning-poker-portal/ root)
 
 trigger:
   branches:
@@ -41,7 +41,7 @@ variables:
   # Azure Web App Name
   WEB_APP_NAME: 'planning-poker-portal'
   
-  # Backend URLs (Production)
+  # Backend URLs (Production) - CRITICAL: These get baked into the build
   API_URL: 'https://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net'
   WS_URL: 'wss://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net/ws'
 
@@ -76,38 +76,75 @@ stages:
               path: $(Pipeline.Workspace)/.npm
 
           - script: |
-              # CRITICAL: Clean any stale build artifacts
+              # ============================================
+              # CRITICAL: Clean ALL stale build artifacts
+              # ============================================
               echo "🧹 Cleaning previous build artifacts..."
               rm -rf .next
               rm -rf node_modules/.cache
               rm -rf out
               rm -rf build
+              echo "✅ Clean complete"
               
+              # ============================================
               # Set environment for production build
+              # ============================================
               export NODE_ENV=production
+              echo "✅ NODE_ENV=$NODE_ENV"
               
+              # ============================================
               # Set Next.js public environment variables
+              # THESE MUST BE SET BEFORE npm run build
+              # ============================================
               export NEXT_PUBLIC_API_URL=$(API_URL)
               export NEXT_PUBLIC_WS_URL=$(WS_URL)
               
-              # Verify environment variables are set
-              echo "✅ NODE_ENV: $NODE_ENV"
+              echo "============================================"
+              echo "🔍 VERIFYING ENVIRONMENT VARIABLES"
+              echo "============================================"
               echo "✅ NEXT_PUBLIC_API_URL: $NEXT_PUBLIC_API_URL"
               echo "✅ NEXT_PUBLIC_WS_URL: $NEXT_PUBLIC_WS_URL"
+              echo "============================================"
               
+              # ============================================
               # Install dependencies
+              # ============================================
               echo "📦 Installing dependencies..."
               npm ci --legacy-peer-deps
               
-              # Build Next.js
+              # ============================================
+              # Build Next.js (env vars are baked in here)
+              # ============================================
               echo "🔨 Building Next.js..."
               npm run build
               
+              echo "============================================"
+              echo "✅ BUILD COMPLETE"
+              echo "============================================"
+              
+              # ============================================
               # Verify build output
-              echo "📋 Build output:"
-              ls -la .next/ 2>/dev/null || echo "No .next folder (expected for standalone)"
-              ls -la out/ 2>/dev/null || echo "No out folder"
-            displayName: ' Clean Build Next.js'
+              # ============================================
+              echo "🔍 Verifying build output..."
+              echo ""
+              echo "📋 Checking for localhost in build (should find NOTHING):"
+              if grep -r "localhost:3001" .next/ 2>/dev/null; then
+                echo "❌❌❌ ERROR: Found localhost in build! ❌❌❌"
+                exit 1
+              else
+                echo "✅ No localhost found in build"
+              fi
+              echo ""
+              echo "📋 Checking for Azure URL in build (should find it):"
+              if grep -r "planning-poker-websocket" .next/ 2>/dev/null; then
+                echo "✅ Found Azure URL in build"
+              else
+                echo "⚠️ Warning: Azure URL not found in build"
+              fi
+              echo ""
+              echo "📋 Build output structure:"
+              ls -la
+            displayName: '🔨 Clean Build Next.js with Env Vars'
             continueOnError: false
 
           - task: PublishPipelineArtifact@1
@@ -127,16 +164,21 @@ stages:
           - task: ManualValidation@0
             inputs:
               instructions: |
-                Please review and approve the deployment to Production.
+                ## Please review and approve the deployment to Production
                 
-                **Build Details:**
-                - Frontend: Planning Poker Portal
-                - Backend: planning-poker-websocket
-                - Environment: Production (Azure)
+                ### Build Details
+                - **Frontend:** Planning Poker Portal
+                - **Backend:** planning-poker-websocket
+                - **Environment:** Production (Azure)
                 
-                Verify:
+                ### Backend URLs
+                - API: $(API_URL)
+                - WebSocket: $(WS_URL)
+                
+                ### Verify Before Approving
                 - [ ] Build completed successfully
-                - [ ] No errors in pipeline logs
+                - [ ] No "localhost" found in build logs
+                - [ ] Azure URL found in build logs
                 - [ ] Ready for production deployment
 
   - stage: DeployToProduction
@@ -176,8 +218,11 @@ stages:
                     webAppName: '$(WEB_APP_NAME)'
 
                 - script: |
-                    echo "✅ Deployment Complete!"
+                    echo "============================================"
+                    echo "✅ DEPLOYMENT COMPLETE!"
+                    echo "============================================"
                     echo "🌍 Frontend URL: https://$(WEB_APP_NAME).azurewebsites.net"
                     echo "🔌 Backend URL: $(API_URL)"
-                    echo " WebSocket URL: $(WS_URL)"
+                    echo "🔌 WebSocket URL: $(WS_URL)"
+                    echo "============================================"
                   displayName: '📋 Deployment Summary'
