@@ -98,7 +98,7 @@ stages:
               echo ""
               
               echo "📦 Installing dependencies..."
-              npm ci --legacy-peer-deps
+              npm install --legacy-peer-deps
               echo ""
               
               echo "============================================"
@@ -157,6 +157,8 @@ stages:
             inputs:
               instructions: |
                 ## Approve Production Deployment
+                
+                ### Verify:
                 - [ ] Build completed successfully
                 - [ ] No localhost in build logs
                 - [ ] Azure URL found in build logs
@@ -180,12 +182,20 @@ stages:
                   artifact: 'drop'
 
                 - script: |
-                    echo "🧹 Cleaning build cache..."
+                    echo "============================================"
+                    echo "🧹 CLEANING BUILD CACHE BEFORE DEPLOY"
+                    echo "============================================"
+                    echo "Removing .next folder..."
                     rm -rf .next
+                    echo "Removing node_modules/.cache..."
                     rm -rf node_modules/.cache
+                    echo "Removing out folder..."
                     rm -rf out
                     echo "✅ Clean complete"
-                  displayName: '🧹 Clean Build Cache'
+                    echo ""
+                    echo "Current directory structure:"
+                    ls -la
+                  displayName: '🧹 Clean Build Cache Before Deploy'
                   continueOnError: false
                   workingDirectory: '$(Pipeline.Workspace)/drop'
 
@@ -210,7 +220,8 @@ stages:
                     echo "============================================"
                     echo "✅ DEPLOYMENT COMPLETE!"
                     echo "============================================"
-                    echo "🌍 Frontend: https://$(WEB_APP_NAME).azurewebsites.net"
-                    echo "🔌 Backend: $(API_URL)"
+                    echo "🌍 Frontend URL: https://$(WEB_APP_NAME).azurewebsites.net"
+                    echo "🔌 Backend URL: $(API_URL)"
+                    echo "🔌 WebSocket URL: $(WS_URL)"
                     echo "============================================"
                   displayName: '📋 Deployment Summary'
