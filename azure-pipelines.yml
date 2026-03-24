@@ -1,7 +1,5 @@
 # ============================================================================
 # Azure DevOps Pipeline - Planning Poker Portal (Frontend)
-# File: azure-pipelines.yml
-# Location: Place in frontend/planning-poker-portal/ root directory
 # ============================================================================
 
 trigger:
@@ -41,17 +39,11 @@ resources:
       ref: main
 
 variables:
-  # Azure Web App Name
   WEB_APP_NAME: 'planning-poker-portal'
-  
-  # Backend URLs (Production) - CRITICAL: These get baked into the build
   API_URL: 'https://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net'
   WS_URL: 'wss://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net/ws'
 
 stages:
-  # ============================================================================
-  # STAGE 1: BUILD
-  # ============================================================================
   - stage: Build
     displayName: '🔨 Build Frontend'
     jobs:
@@ -69,7 +61,6 @@ stages:
               versionSpec: '22.x'
 
           - script: |
-              # Create .npm cache directory
               mkdir -p $(Pipeline.Workspace)/.npm
             displayName: '📁 Ensure .npm Directory Exists'
 
@@ -82,9 +73,6 @@ stages:
               path: $(Pipeline.Workspace)/.npm
 
           - script: |
-              # ============================================
-              # CRITICAL: Clean ALL stale build artifacts
-              # ============================================
               echo "============================================"
               echo "🧹 CLEANING PREVIOUS BUILD ARTIFACTS"
               echo "============================================"
@@ -95,68 +83,53 @@ stages:
               echo "✅ Clean complete"
               echo ""
               
-              # ============================================
-              # Set environment for production build
-              # ============================================
               export NODE_ENV=production
-              echo "✅ NODE_ENV=$NODE_ENV"
-              echo ""
-              
-              # ============================================
-              # Set Next.js public environment variables
-              # THESE MUST BE SET BEFORE npm run build
-              # ============================================
               export NEXT_PUBLIC_API_URL=$(API_URL)
               export NEXT_PUBLIC_WS_URL=$(WS_URL)
               
               echo "============================================"
-              echo "🔍 VERIFYING ENVIRONMENT VARIABLES"
+              echo "🔍 ENVIRONMENT VARIABLES"
               echo "============================================"
               echo "✅ NEXT_PUBLIC_API_URL: $NEXT_PUBLIC_API_URL"
               echo "✅ NEXT_PUBLIC_WS_URL: $NEXT_PUBLIC_WS_URL"
               echo "============================================"
               echo ""
               
-              # ============================================
-              # Install dependencies
-              # ============================================
               echo "📦 Installing dependencies..."
               npm ci --legacy-peer-deps
               echo ""
               
-              # ============================================
-              # Build Next.js (env vars are baked in here)
-              # ============================================
               echo "============================================"
               echo "🔨 BUILDING NEXT.JS"
               echo "============================================"
-              npm run build
-              echo ""
+              npm run build 2>&1 | tee build.log
+              BUILD_EXIT_CODE=${PIPESTATUS[0]}
               
-              # ============================================
-              # Verify build output
-              # ============================================
+              if [ $BUILD_EXIT_CODE -ne 0 ]; then
+                echo ""
+                echo "❌ BUILD FAILED!"
+                echo "============================================"
+                cat build.log
+                exit 1
+              fi
+              
+              echo ""
               echo "============================================"
               echo "🔍 VERIFYING BUILD OUTPUT"
               echo "============================================"
-              echo ""
-              echo "📋 Checking for localhost in build (should find NOTHING):"
               if grep -r "localhost:3001" .next/ 2>/dev/null; then
-                echo "❌❌❌ ERROR: Found localhost in build! ❌❌❌"
+                echo "❌ ERROR: Found localhost in build!"
                 exit 1
               else
                 echo "✅ No localhost found in build"
               fi
-              echo ""
-              echo "📋 Checking for Azure URL in build (should find it):"
+              
               if grep -r "planning-poker-websocket" .next/ 2>/dev/null; then
                 echo "✅ Found Azure URL in build"
               else
                 echo "⚠️ Warning: Azure URL not found in build"
               fi
-              echo ""
-              echo "📋 Build output structure:"
-              ls -la
+              
               echo ""
               echo "============================================"
               echo "✅ BUILD COMPLETE"
@@ -168,12 +141,9 @@ stages:
             displayName: '📤 Publish Build Artifact'
             inputs:
               targetPath: '$(System.DefaultWorkingDirectory)'
-              artifactName: 'drop'
-              publishLocation: 'Pipeline'
+            artifactName: 'drop'
+            publishLocation: 'Pipeline'
 
-  # ============================================================================
-  # STAGE 2: APPROVAL
-  # ============================================================================
   - stage: Approval
     displayName: '✅ Approval Before Deploy'
     dependsOn: Build
@@ -184,26 +154,11 @@ stages:
           - task: ManualValidation@0
             inputs:
               instructions: |
-                ## Please review and approve the deployment to Production
-                
-                ### Build Details
-                - **Frontend:** Planning Poker Portal
-                - **Backend:** planning-poker-websocket
-                - **Environment:** Production (Azure)
-                
-                ### Backend URLs
-                - API: $(API_URL)
-                - WebSocket: $(WS_URL)
-                
-                ### Verify Before Approving
+                ## Approve Production Deployment
                 - [ ] Build completed successfully
-                - [ ] No "localhost" found in build logs
+                - [ ] No localhost in build logs
                 - [ ] Azure URL found in build logs
-                - [ ] Ready for production deployment
 
-  # ============================================================================
-  # STAGE 3: DEPLOY TO PRODUCTION
-  # ============================================================================
   - stage: DeployToProduction
     displayName: '🚀 Deploy to Production'
     dependsOn: Approval
@@ -215,7 +170,6 @@ stages:
           name: moviesagent
           demands:
             - Agent.Name -equals MoviesPipelineAgent
-
         strategy:
           runOnce:
             deploy:
@@ -223,31 +177,16 @@ stages:
                 - download: current
                   artifact: 'drop'
 
-                # ============================================
-                # CRITICAL: Clean build cache before deploy
-                # This prevents Azure from using stale .next files
-                # ============================================
                 - script: |
-                    echo "============================================"
-                    echo "🧹 CLEANING BUILD CACHE BEFORE DEPLOY"
-                    echo "============================================"
-                    echo "Removing .next folder..."
+                    echo "🧹 Cleaning build cache..."
                     rm -rf .next
-                    echo "Removing node_modules/.cache..."
                     rm -rf node_modules/.cache
-                    echo "Removing out folder..."
                     rm -rf out
                     echo "✅ Clean complete"
-                    echo ""
-                    echo "Current directory structure:"
-                    ls -la
-                  displayName: '🧹 Clean Build Cache Before Deploy'
+                  displayName: '🧹 Clean Build Cache'
                   continueOnError: false
                   workingDirectory: '$(Pipeline.Workspace)/drop'
 
-                # ============================================
-                # Deploy to Azure App Service
-                # ============================================
                 - task: AzureWebApp@1
                   displayName: '🌐 Deploy to Azure App Service'
                   inputs:
@@ -258,9 +197,6 @@ stages:
                     runtimeStack: 'NODE|22-lts'
                     startUpCommand: 'npm start'
 
-                # ============================================
-                # Restart App Service to ensure clean state
-                # ============================================
                 - task: AzureAppServiceManage@0
                   displayName: '🔄 Restart App Service'
                   inputs:
@@ -268,15 +204,11 @@ stages:
                     action: 'Restart Azure App Service'
                     webAppName: '$(WEB_APP_NAME)'
 
-                # ============================================
-                # Deployment Summary
-                # ============================================
                 - script: |
                     echo "============================================"
                     echo "✅ DEPLOYMENT COMPLETE!"
                     echo "============================================"
-                    echo "🌍 Frontend URL: https://$(WEB_APP_NAME).azurewebsites.net"
-                    echo "🔌 Backend URL: $(API_URL)"
-                    echo "🔌 WebSocket URL: $(WS_URL)"
+                    echo "🌍 Frontend: https://$(WEB_APP_NAME).azurewebsites.net"
+                    echo "🔌 Backend: $(API_URL)"
                     echo "============================================"
                   displayName: '📋 Deployment Summary'
