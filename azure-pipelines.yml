@@ -110,5 +110,6 @@ stages:
                     azureSubscription: "Visual Studio Enterprise Subscription(e5855b08-7ae6-492b-b26a-0729c22fa918)"
                     appType: "webApp"
                     appName: "AndreiPlanningPoker"
+                    resourceGroupName: "Movies"
                     package: "$(Pipeline.Workspace)/drop"
                     startUpCommand: "npm start"
