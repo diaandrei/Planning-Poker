@@ -209,7 +209,6 @@ const PlanningPokerApp: React.FC = () => {
       }
     }
     setIsInitializing(false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -343,7 +342,6 @@ const PlanningPokerApp: React.FC = () => {
               />
             </div>
 
-            {/* Status pill + action button — top-right, below Spectate button */}
             <div className="flex-shrink-0 flex justify-end items-center gap-3 px-4" style={{ height: 36, paddingRight: 460 }}>
               {isOnTable && (
                 <>
@@ -368,7 +366,6 @@ const PlanningPokerApp: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Reveal / New Round button — right next to the pill */}
                   {!isRevealed && allVoted && !isSpectator && (
                     <button
                       onClick={handleReveal}
@@ -404,7 +401,6 @@ const PlanningPokerApp: React.FC = () => {
               </div>
             )}
 
-            {/* Reconnecting pill — only takes space when visible */}
             {!isOnTable && (
               <div className="flex-shrink-0 flex items-center justify-center py-2">
                 <div className="inline-flex items-center gap-3 px-5 py-2 bg-indigo-950/80 border border-indigo-600/40 rounded-full shadow-lg backdrop-blur-sm">
@@ -427,7 +423,6 @@ const PlanningPokerApp: React.FC = () => {
               </div>
             )}
 
-            {/* Table — FLEXIBLE: fills remaining space, scales down on small viewports */}
             <div className="flex-1 min-h-0 flex items-center justify-center px-2 overflow-visible">
               <div className="w-full" style={{ maxWidth: 900 }}>
                 <PokerTable
@@ -440,10 +435,8 @@ const PlanningPokerApp: React.FC = () => {
               </div>
             </div>
 
-            {/* Bottom panel */}
             <div className="flex-shrink-0 border-t border-indigo-900/40 bg-gray-900/30 backdrop-blur-sm px-4 pt-1 pb-1 relative" style={{ height: 170, zIndex: 5 }}>
 
-              {/* Card deck / results / spectator view — 132px slot */}
               <div style={{ height: 132 }}>
                 {isSpectator ? (
                   <div className="flex flex-col items-center justify-center h-full gap-4">
@@ -482,8 +475,7 @@ const PlanningPokerApp: React.FC = () => {
                 )}
               </div>
 
-              {/* Emoji row — centered, just the emote picker */}
-              <div className="flex justify-center items-center" style={{ height: 32 }}>
+              <div className="flex justify-center items-center mb-2" style={{ height: 32 }}>
                 {isOnTable && !isSpectator && (
                   <div className="relative">
                     {emotePickerOpen && (
@@ -524,7 +516,6 @@ const PlanningPokerApp: React.FC = () => {
         )}
       </div>
 
-      {/* Spectators overlay */}
       {currentUser && !isInitializing && users.some(u => u.isSpectator) && (
         <div className="fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2">
           <div className="bg-gray-900/80 backdrop-blur-sm border border-indigo-800/40 rounded-xl px-4 py-3 shadow-xl min-w-[160px]">

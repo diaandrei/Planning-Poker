@@ -12,9 +12,7 @@ const CARD_H = 100;
 
 const CardDeck: React.FC<CardDeckProps> = ({ onSelectCard, disabled = false, selectedCard }) => {
   return (
-    // Fixed total height — label + cards + status = always the same pixels
     <div className="flex-shrink-0" style={{ height: 132 }}>
-      {/* Label — fixed height */}
       <div className="flex justify-center items-center mb-1" style={{ height: 20 }}>
         {selectedCard ? (
           <span className="text-sm font-medium text-indigo-200">
@@ -28,7 +26,6 @@ const CardDeck: React.FC<CardDeckProps> = ({ onSelectCard, disabled = false, sel
         )}
       </div>
 
-      {/* Cards row — fixed height */}
       <div className="flex flex-wrap justify-center gap-2.5" style={{ height: CARD_H }}>
         {CARD_VALUES.map((value) => {
           const isSelected = selectedCard === value;
@@ -59,7 +56,6 @@ const CardDeck: React.FC<CardDeckProps> = ({ onSelectCard, disabled = false, sel
                 fontWeight: 800,
                 cursor: disabled ? 'not-allowed' : 'pointer',
                 opacity: disabled && !isSelected ? 0.4 : 1,
-                // NO transform — zero layout shift
                 transition: 'border-color 0.15s, background 0.15s, box-shadow 0.15s, opacity 0.15s',
               }}
             >
@@ -97,7 +93,6 @@ const CardDeck: React.FC<CardDeckProps> = ({ onSelectCard, disabled = false, sel
         })}
       </div>
 
-      {/* Bottom spacer — keeps total height constant */}
       <div style={{ height: 6 }} />
     </div>
   );
