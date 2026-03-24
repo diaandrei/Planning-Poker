@@ -34,7 +34,6 @@ const EMOTE_H  = 48;
 const CANVAS_H = TABLE_H + SLOT_H * 2 + 160;
 const CY       = CANVAS_H / 2;
 
-// The designed height of just the canvas (status pill moved to app bar)
 const DESIGNED_TOTAL_H = CANVAS_H;
 
 const PokerTable: React.FC<PokerTableProps> = ({
@@ -49,13 +48,10 @@ const PokerTable: React.FC<PokerTableProps> = ({
 
   const updateScale = useCallback(() => {
     if (!containerRef.current) return;
-    // Go up to the flex-1 container that has the actual constrained height
-    // Structure: flex-1 > maxWidth wrapper > PokerTable
     const flexContainer = containerRef.current.parentElement?.parentElement;
     if (!flexContainer) return;
     const availableH = flexContainer.clientHeight;
     const needed = DESIGNED_TOTAL_H;
-    // Only scale down, never up — so 1440p stays exactly the same
     const s = availableH < needed ? availableH / needed : 1;
     setScale(s);
   }, []);
@@ -94,11 +90,9 @@ const PokerTable: React.FC<PokerTableProps> = ({
         height: DESIGNED_TOTAL_H,
         transform: `scale(${scale})`,
         transformOrigin: 'top center',
-        // Reserve the scaled-down space in the parent so nothing overlaps
         marginBottom: scale < 1 ? -(DESIGNED_TOTAL_H * (1 - scale)) : 0,
       }}
     >
-      {/* Canvas — fixed height */}
       <div className="relative w-full flex-shrink-0 overflow-visible" style={{ height: CANVAS_H }}>
         {/* Glow */}
         <div className="absolute pointer-events-none" style={{
@@ -108,7 +102,6 @@ const PokerTable: React.FC<PokerTableProps> = ({
           borderRadius: '50%',
         }} />
 
-        {/* Table felt */}
         <div className="absolute" style={{
           left: '50%', top: CY, transform: 'translate(-50%, -50%)',
           width: TABLE_W, height: TABLE_H, borderRadius: '50%',
@@ -132,7 +125,6 @@ const PokerTable: React.FC<PokerTableProps> = ({
           </div>
         </div>
 
-        {/* Player slots */}
         {players.map((user, i) => {
           const pos    = positions[i];
           const isMe   = user.id === currentUser;
@@ -142,7 +134,6 @@ const PokerTable: React.FC<PokerTableProps> = ({
             <div key={user.id} className="absolute flex flex-col items-center"
               style={{ left: '50%', top: pos.y, transform: `translate(calc(-50% + ${pos.x}px), -50%)`, zIndex: isMe ? 10 : 5 }}
             >
-              {/* Emote bubble area — fixed 48px height so card never shifts */}
               <div className="relative flex items-end justify-center" style={{ height: EMOTE_H, width: CARD_W + 20, marginBottom: 4 }}>
                 {emotes.map(ae => (
                   <EmoteBubble key={ae.id} emote={ae.emote} expiresAt={ae.expiresAt} />
@@ -163,7 +154,6 @@ const PokerTable: React.FC<PokerTableProps> = ({
   );
 };
 
-// Emote bubble — floats up and fades out
 const EmoteBubble: React.FC<{ emote: string; expiresAt: number }> = ({ emote, expiresAt }) => {
   const [style, setStyle] = useState<React.CSSProperties>({ opacity: 1, transform: 'translateY(0px) scale(1)' });
 
@@ -199,7 +189,6 @@ const EmoteBubble: React.FC<{ emote: string; expiresAt: number }> = ({ emote, ex
   );
 };
 
-// Table card
 const TableCard: React.FC<{
   value: string | null; isRevealed: boolean; isMe: boolean;
   animateReveal: boolean; userName: string;
