@@ -63,6 +63,8 @@ stages:
             continueOnError: false
 
           - script: |
+              export NEXT_PUBLIC_API_URL=https://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net
+              export NEXT_PUBLIC_WS_URL=wss://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net/ws
               npm run build
             displayName: "Build Next.js"
             continueOnError: false
