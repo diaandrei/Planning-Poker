@@ -108,8 +108,8 @@ stages:
                   displayName: "Deploy to Azure App Service"
                   inputs:
                     azureSubscription: "Visual Studio Enterprise Subscription(e5855b08-7ae6-492b-b26a-0729c22fa918)"
-                    appType: "webApp"
-                    appName: "AndreiPlanningPoker"
-                    resourceGroupName: "Movies"
+                    appType: "webAppLinux"
+                    appName: "planning-poker-web"
                     package: "$(Pipeline.Workspace)/drop"
+                    runtimeStack: "NODE|22-lts"
                     startUpCommand: "npm start"
