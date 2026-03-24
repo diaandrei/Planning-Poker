@@ -68,14 +68,16 @@ stages:
             continueOnError: false
 
           - script: |
-              rm -rf node_modules
-              npm ci --legacy-peer-deps --omit=dev
-            displayName: "Install production dependencies only"
+              cp -r public .next/standalone/
+              cp -r .next/static .next/standalone/.next/
+              echo "[config]" > .next/standalone/.deployment
+              echo "command = echo Skipping build" >> .next/standalone/.deployment
+            displayName: "Prepare standalone output"
 
           - task: PublishPipelineArtifact@1
             displayName: "Publish Artifact"
             inputs:
-              targetPath: "$(System.DefaultWorkingDirectory)"
+              targetPath: "$(System.DefaultWorkingDirectory)/.next/standalone"
               artifactName: "drop"
               publishLocation: "Pipeline"
 
@@ -117,4 +119,4 @@ stages:
                     appName: "planning-poker-portal"
                     package: "$(Pipeline.Workspace)/drop"
                     runtimeStack: "NODE|22-lts"
-                    startUpCommand: "npm start"
+                    startUpCommand: "node server.js"
