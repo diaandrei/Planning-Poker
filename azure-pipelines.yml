@@ -67,6 +67,11 @@ stages:
             displayName: "Build Next.js"
             continueOnError: false
 
+          - script: |
+              rm -rf node_modules
+              npm ci --legacy-peer-deps --omit=dev
+            displayName: "Install production dependencies only"
+
           - task: PublishPipelineArtifact@1
             displayName: "Publish Artifact"
             inputs:
@@ -109,7 +114,7 @@ stages:
                   inputs:
                     azureSubscription: "Visual Studio Enterprise Subscription(e5855b08-7ae6-492b-b26a-0729c22fa918)"
                     appType: "webAppLinux"
-                    appName: "planning-poker-web"
+                    appName: "planning-poker-portal"
                     package: "$(Pipeline.Workspace)/drop"
                     runtimeStack: "NODE|22-lts"
-                    startUpCommand: "npm install --legacy-peer-deps && npm start"
+                    startUpCommand: "npm start"
