@@ -28,7 +28,12 @@ const EMOTES = ['👍', '👎', '🤔', '😅', '🔥', '💀', '🎉', '⚡'];
 const EMOTE_DURATION = 2800;
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-const WS_URL       = process.env.NEXT_PUBLIC_WS_URL  || 'ws://localhost:3001/ws';
+const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:3001/ws';
+
+console.log('🔍 [ENV] API_BASE_URL:', API_BASE_URL);
+console.log('🔍 [ENV] WS_URL:', WS_URL);
+console.log('🔍 [ENV] process.env.NEXT_PUBLIC_API_URL:', process.env.NEXT_PUBLIC_API_URL);
+console.log('🔍 [ENV] process.env.NEXT_PUBLIC_WS_URL:', process.env.NEXT_PUBLIC_WS_URL);
 
 const PlanningPokerApp: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -56,6 +61,12 @@ const PlanningPokerApp: React.FC = () => {
   const sessionRef    = useRef<{ roomId: string; user: User } | null>(null);
 
   useEffect(() => { isRevealedRef.current = isRevealed; }, [isRevealed]);
+
+  useEffect(() => {
+    console.log('🔍 [APP MOUNT] API_BASE_URL:', API_BASE_URL);
+    console.log('🔍 [APP MOUNT] WS_URL:', WS_URL);
+    console.log('🔍 [APP MOUNT] Current URL:', window.location.href);
+  }, []);
 
   const addEmote = useCallback((userId: string, emote: string) => {
     const id        = `${userId}-${Date.now()}-${Math.random()}`;
