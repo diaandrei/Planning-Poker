@@ -1,3 +1,6 @@
+# Azure DevOps Pipeline - Planning Poker Portal (Frontend)
+# File: azure-pipelines.yml (in frontend/planning-poker-portal/ root)
+
 trigger:
   branches:
     include:
@@ -7,8 +10,12 @@ trigger:
       - src/**
       - public/**
       - package.json
-      - tailwind.config.js
+      - package-lock.json
       - next.config.js
+      - tailwind.config.js
+      - postcss.config.js
+      - tsconfig.json
+      - azure-pipelines.yml
 
 pr:
   branches:
@@ -19,8 +26,9 @@ pr:
       - src/**
       - public/**
       - package.json
-      - tailwind.config.js
+      - package-lock.json
       - next.config.js
+      - tailwind.config.js
 
 resources:
   repositories:
@@ -29,9 +37,17 @@ resources:
       name: diaandrei/Planning-Poker
       ref: main
 
+variables:
+  # Azure Web App Name
+  WEB_APP_NAME: 'planning-poker-portal'
+  
+  # Backend URLs (Production)
+  API_URL: 'https://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net'
+  WS_URL: 'wss://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net/ws'
+
 stages:
   - stage: Build
-    displayName: Build
+    displayName: '🔨 Build Frontend'
     jobs:
       - job: Build
         pool:
@@ -42,15 +58,17 @@ stages:
 
         steps:
           - task: NodeTool@0
-            displayName: "Install Node.js"
+            displayName: '📦 Install Node.js 22.x'
             inputs:
-              versionSpec: "22.x"
+              versionSpec: '22.x'
 
-          - script: mkdir -p $(Pipeline.Workspace)/.npm
-            displayName: "Ensure .npm directory exists"
+          - script: |
+              # Create .npm cache directory
+              mkdir -p $(Pipeline.Workspace)/.npm
+            displayName: '📁 Ensure .npm Directory Exists'
 
           - task: Cache@2
-            displayName: "Cache npm"
+            displayName: '💾 Cache npm Dependencies'
             inputs:
               key: 'npm | "$(Agent.OS)" | package-lock.json'
               restoreKeys: |
@@ -58,26 +76,49 @@ stages:
               path: $(Pipeline.Workspace)/.npm
 
           - script: |
+              # CRITICAL: Clean any stale build artifacts
+              echo "🧹 Cleaning previous build artifacts..."
+              rm -rf .next
+              rm -rf node_modules/.cache
+              rm -rf out
+              rm -rf build
+              
+              # Set environment for production build
+              export NODE_ENV=production
+              
+              # Set Next.js public environment variables
+              export NEXT_PUBLIC_API_URL=$(API_URL)
+              export NEXT_PUBLIC_WS_URL=$(WS_URL)
+              
+              # Verify environment variables are set
+              echo "✅ NODE_ENV: $NODE_ENV"
+              echo "✅ NEXT_PUBLIC_API_URL: $NEXT_PUBLIC_API_URL"
+              echo "✅ NEXT_PUBLIC_WS_URL: $NEXT_PUBLIC_WS_URL"
+              
+              # Install dependencies
+              echo "📦 Installing dependencies..."
               npm ci --legacy-peer-deps
-            displayName: "Install Dependencies"
-            continueOnError: false
-
-          - script: |
-              export NEXT_PUBLIC_API_URL=https://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net
-              export NEXT_PUBLIC_WS_URL=wss://planning-poker-websocket-g5bbcdd4d5c6dcaq.westeurope-01.azurewebsites.net/ws
+              
+              # Build Next.js
+              echo "🔨 Building Next.js..."
               npm run build
-            displayName: "Build Next.js"
+              
+              # Verify build output
+              echo "📋 Build output:"
+              ls -la .next/ 2>/dev/null || echo "No .next folder (expected for standalone)"
+              ls -la out/ 2>/dev/null || echo "No out folder"
+            displayName: ' Clean Build Next.js'
             continueOnError: false
 
           - task: PublishPipelineArtifact@1
-            displayName: "Publish Artifact"
+            displayName: '📤 Publish Build Artifact'
             inputs:
-              targetPath: "$(System.DefaultWorkingDirectory)"
-              artifactName: "drop"
-              publishLocation: "Pipeline"
+              targetPath: '$(System.DefaultWorkingDirectory)'
+              artifactName: 'drop'
+              publishLocation: 'Pipeline'
 
   - stage: Approval
-    displayName: "Approval Before Deploy"
+    displayName: '✅ Approval Before Deploy'
     dependsOn: Build
     jobs:
       - job: ManualApproval
@@ -85,15 +126,26 @@ stages:
         steps:
           - task: ManualValidation@0
             inputs:
-              instructions: "Please approve or reject the deployment."
+              instructions: |
+                Please review and approve the deployment to Production.
+                
+                **Build Details:**
+                - Frontend: Planning Poker Portal
+                - Backend: planning-poker-websocket
+                - Environment: Production (Azure)
+                
+                Verify:
+                - [ ] Build completed successfully
+                - [ ] No errors in pipeline logs
+                - [ ] Ready for production deployment
 
   - stage: DeployToProduction
-    displayName: "Production"
+    displayName: '🚀 Deploy to Production'
     dependsOn: Approval
     condition: succeeded()
     jobs:
       - deployment: Deploy
-        environment: "Production"
+        environment: 'Production'
         pool:
           name: moviesagent
           demands:
@@ -104,14 +156,28 @@ stages:
             deploy:
               steps:
                 - download: current
-                  artifact: "drop"
+                  artifact: 'drop'
 
                 - task: AzureWebApp@1
-                  displayName: "Deploy to Azure App Service"
+                  displayName: '🌐 Deploy to Azure App Service'
                   inputs:
-                    azureSubscription: "Visual Studio Enterprise Subscription(e5855b08-7ae6-492b-b26a-0729c22fa918)"
-                    appType: "webAppLinux"
-                    appName: "planning-poker-portal"
-                    package: "$(Pipeline.Workspace)/drop"
-                    runtimeStack: "NODE|22-lts"
-                    startUpCommand: "npm start"
+                    azureSubscription: 'Visual Studio Enterprise Subscription(e5855b08-7ae6-492b-b26a-0729c22fa918)'
+                    appType: 'webAppLinux'
+                    appName: '$(WEB_APP_NAME)'
+                    package: '$(Pipeline.Workspace)/drop'
+                    runtimeStack: 'NODE|22-lts'
+                    startUpCommand: 'npm start'
+
+                - task: AzureAppServiceManage@0
+                  displayName: '🔄 Restart App Service'
+                  inputs:
+                    azureSubscription: 'Visual Studio Enterprise Subscription(e5855b08-7ae6-492b-b26a-0729c22fa918)'
+                    action: 'Restart Azure App Service'
+                    webAppName: '$(WEB_APP_NAME)'
+
+                - script: |
+                    echo "✅ Deployment Complete!"
+                    echo "🌍 Frontend URL: https://$(WEB_APP_NAME).azurewebsites.net"
+                    echo "🔌 Backend URL: $(API_URL)"
+                    echo " WebSocket URL: $(WS_URL)"
+                  displayName: '📋 Deployment Summary'
