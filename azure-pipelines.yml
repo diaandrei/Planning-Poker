@@ -1,7 +1,6 @@
 # ============================================================================
 # Azure DevOps Pipeline - Planning Poker Portal (Frontend)
 # File: azure-pipelines.yml
-# Location: Place in frontend/planning-poker-portal/ root directory
 # ============================================================================
 
 trigger:
@@ -66,13 +65,15 @@ stages:
               mkdir -p $(Pipeline.Workspace)/.npm
             displayName: '📁 Ensure .npm Directory Exists'
 
-          - task: Cache@2
-            displayName: '💾 Cache npm Dependencies'
-            inputs:
-              key: 'npm | "$(Agent.OS)" | package-lock.json'
-              restoreKeys: |
-                npm | "$(Agent.OS)"
-              path: $(Pipeline.Workspace)/.npm
+          - script: |
+              echo "============================================"
+              echo "🧹 CLEARING OLD NODE_MODULES CACHE"
+              echo "============================================"
+              rm -rf node_modules
+              rm -rf $(Pipeline.Workspace)/.npm
+              echo "✅ Cache cleared"
+            displayName: '🧹 Clear Old node_modules'
+            continueOnError: true
 
           - script: |
               echo "============================================"
@@ -97,8 +98,15 @@ stages:
               echo "============================================"
               echo ""
               
-              echo "📦 Installing dependencies..."
+              echo "📦 Installing dependencies (fresh install)..."
               npm install --legacy-peer-deps
+              echo ""
+              
+              echo "============================================"
+              echo "📦 INSTALLED PACKAGES COUNT"
+              echo "============================================"
+              echo "Total packages installed:"
+              npm ls --depth=0 | wc -l
               echo ""
               
               echo "============================================"
@@ -157,8 +165,6 @@ stages:
             inputs:
               instructions: |
                 ## Approve Production Deployment
-                
-                ### Verify:
                 - [ ] Build completed successfully
                 - [ ] No localhost in build logs
                 - [ ] Azure URL found in build logs
@@ -192,9 +198,6 @@ stages:
                     echo "Removing out folder..."
                     rm -rf out
                     echo "✅ Clean complete"
-                    echo ""
-                    echo "Current directory structure:"
-                    ls -la
                   displayName: '🧹 Clean Build Cache Before Deploy'
                   continueOnError: false
                   workingDirectory: '$(Pipeline.Workspace)/drop'
