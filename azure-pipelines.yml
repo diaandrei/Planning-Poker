@@ -112,4 +112,4 @@ stages:
                     appName: "planning-poker-web"
                     package: "$(Pipeline.Workspace)/drop"
                     runtimeStack: "NODE|22-lts"
-                    startUpCommand: "npm start"
+                    startUpCommand: "npm install --legacy-peer-deps && npm start"
