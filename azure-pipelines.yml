@@ -69,6 +69,11 @@ stages:
             displayName: "Build Next.js"
             continueOnError: false
 
+          - script: |
+              cp -r .next $(System.DefaultWorkingDirectory)/.next_deploy
+              ls -la $(System.DefaultWorkingDirectory)/.next_deploy
+            displayName: "Verify .next build output"
+
           - task: PublishPipelineArtifact@1
             displayName: "Publish Artifact"
             inputs:
@@ -105,6 +110,11 @@ stages:
               steps:
                 - download: current
                   artifact: "drop"
+
+                - script: |
+                    cp -r $(Pipeline.Workspace)/drop/.next_deploy $(Pipeline.Workspace)/drop/.next 2>/dev/null || true
+                    ls -la $(Pipeline.Workspace)/drop/
+                  displayName: "Restore .next folder"
 
                 - task: AzureWebApp@1
                   displayName: "Deploy to Azure App Service"
