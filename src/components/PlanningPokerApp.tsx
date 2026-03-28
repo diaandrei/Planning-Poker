@@ -63,9 +63,6 @@ const PlanningPokerApp: React.FC = () => {
   useEffect(() => { isRevealedRef.current = isRevealed; }, [isRevealed]);
 
   useEffect(() => {
-    console.log('🔍 [APP MOUNT] API_BASE_URL:', API_BASE_URL);
-    console.log('🔍 [APP MOUNT] WS_URL:', WS_URL);
-    console.log('🔍 [APP MOUNT] Current URL:', window.location.href);
   }, []);
 
   const addEmote = useCallback((userId: string, emote: string) => {
