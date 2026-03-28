@@ -28,12 +28,18 @@ const EMOTES = ['👍', '👎', '🤔', '😅', '🔥', '💀', '🎉', '⚡'];
 const EMOTE_DURATION = 2800;
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:3001/ws';
+const WS_URL       = process.env.NEXT_PUBLIC_WS_URL  || 'ws://localhost:3001/ws';
 
-console.log('🔍 [ENV] API_BASE_URL:', API_BASE_URL);
-console.log('🔍 [ENV] WS_URL:', WS_URL);
-console.log('🔍 [ENV] process.env.NEXT_PUBLIC_API_URL:', process.env.NEXT_PUBLIC_API_URL);
-console.log('🔍 [ENV] process.env.NEXT_PUBLIC_WS_URL:', process.env.NEXT_PUBLIC_WS_URL);
+const FIBONACCI = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
+function nearestFibonacci(avg: number): number {
+  return FIBONACCI.reduce((prev, curr) => {
+    const diffCurr = Math.abs(curr - avg);
+    const diffPrev = Math.abs(prev - avg);
+    // When equal distance, round up (pick higher fibonacci)
+    if (diffCurr === diffPrev) return curr;
+    return diffCurr < diffPrev ? curr : prev;
+  });
+}
 
 const PlanningPokerApp: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -54,6 +60,7 @@ const PlanningPokerApp: React.FC = () => {
   const [isTogglingRole, setIsTogglingRole] = useState(false);
   const [activeEmotes, setActiveEmotes] = useState<Record<string, ActiveEmote[]>>({});
   const [emotePickerOpen, setEmotePickerOpen] = useState(false);
+  const [isHidden, setIsHidden] = useState(false);
 
   const wsRef         = useRef<WebSocketClient | null>(null);
   const isVotingRef   = useRef(false);
@@ -61,9 +68,6 @@ const PlanningPokerApp: React.FC = () => {
   const sessionRef    = useRef<{ roomId: string; user: User } | null>(null);
 
   useEffect(() => { isRevealedRef.current = isRevealed; }, [isRevealed]);
-
-  useEffect(() => {
-  }, []);
 
   const addEmote = useCallback((userId: string, emote: string) => {
     const id        = `${userId}-${Date.now()}-${Math.random()}`;
@@ -286,6 +290,7 @@ const PlanningPokerApp: React.FC = () => {
   const handleNewRound = useCallback(() => {
     if (!roomId || !isConnected) return;
     wsRef.current?.send('newRound', { roomId });
+    setIsHidden(false);
   }, [roomId, isConnected]);
 
   const handleRetry = useCallback(() => {
@@ -309,9 +314,11 @@ const PlanningPokerApp: React.FC = () => {
     .map(Number);
   const allVoted = players.length > 0 && players.every(u => u.vote !== null);
   const votedCount = players.filter(u => u.vote !== null).length;
-  const average = numericVotes.length > 0
-    ? (numericVotes.reduce((a, b) => a + b, 0) / numericVotes.length).toFixed(1)
-    : 'N/A';
+  const rawAverage = numericVotes.length > 0
+    ? numericVotes.reduce((a, b) => a + b, 0) / numericVotes.length
+    : null;
+  const average = rawAverage !== null ? rawAverage.toFixed(1) : 'N/A';
+  const suggestedFib = rawAverage !== null ? nearestFibonacci(rawAverage) : null;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 to-indigo-950 text-white relative overflow-hidden">
@@ -324,7 +331,6 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
 
-        {/* Registration */}
         {!currentUser && !isInitializing && (
           <div className="flex-1 flex items-center justify-center px-4">
             <div className="w-full max-w-md">
@@ -335,11 +341,9 @@ const PlanningPokerApp: React.FC = () => {
           </div>
         )}
 
-        {/* Game */}
         {currentUser && !isInitializing && (
           <div className="flex flex-col h-full">
 
-            {/* Top bar */}
             <div className="flex-shrink-0 px-4 pt-3 pb-2">
               <RoomManager
                 userName={currentUser.name} roomId={roomId || ''}
@@ -363,7 +367,16 @@ const PlanningPokerApp: React.FC = () => {
                     }
                   `}>
                     {isRevealed ? (
-                      <><span className="text-indigo-400">✦</span> Average:&nbsp;<strong className="text-white text-lg">{average}</strong></>
+                      <>
+                        <span className="text-indigo-400/60 text-xs">Avg</span>
+                        <span className="text-indigo-300 text-sm font-semibold">{average}</span>
+                        {suggestedFib !== null && (
+                          <>
+                            <span className="text-indigo-500/60 text-xs">→</span>
+                            <strong className="text-white text-xl font-black">{suggestedFib}</strong>
+                          </>
+                        )}
+                      </>
                     ) : allVoted ? (
                       <><span className="text-emerald-400">✓</span> All voted — ready to reveal!</>
                     ) : (
@@ -460,15 +473,28 @@ const PlanningPokerApp: React.FC = () => {
                     </div>
                   </div>
                 ) : !isRevealed && isOnTable ? (
-                  <CardDeck
-                    onSelectCard={handleSelectCard}
-                    disabled={isSelectingCard || !isConnected}
-                    selectedCard={currentUser.vote}
-                  />
+                  <div className="relative flex items-center justify-center" style={{ height: 132 }}>
+                    <div style={{ visibility: isHidden ? 'hidden' : 'visible', pointerEvents: isHidden ? 'none' : 'auto' }}>
+                      <CardDeck
+                        onSelectCard={handleSelectCard}
+                        disabled={isSelectingCard || !isConnected}
+                        selectedCard={currentUser.vote}
+                      />
+                    </div>
+                    {isHidden && (
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <div className="px-5 py-3 bg-indigo-950/80 border border-indigo-700/40 rounded-2xl text-center">
+                          <p className="text-indigo-300 text-sm font-medium">🙈 Your vote is hidden</p>
+                          <p className="text-indigo-500/60 text-xs mt-1">Click Show to reveal your cards</p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 ) : isRevealed && numericVotes.length > 0 ? (
                   <div className="flex items-center justify-center gap-6 h-full">
                     {[
-                      { label: 'Average', value: (numericVotes.reduce((a, b) => a + b, 0) / numericVotes.length).toFixed(1) },
+                      { label: 'Suggested', value: suggestedFib !== null ? String(suggestedFib) : 'N/A' },
+                      { label: 'Raw Avg', value: rawAverage !== null ? rawAverage.toFixed(1) : 'N/A' },
                       { label: 'Lowest',  value: Math.min(...numericVotes).toString() },
                       { label: 'Highest', value: Math.max(...numericVotes).toString() },
                     ].map(({ label, value }) => (
@@ -483,7 +509,7 @@ const PlanningPokerApp: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex justify-center items-center mb-2" style={{ height: 32 }}>
+              <div className="flex justify-center items-center gap-3 mb-2" style={{ height: 32 }}>
                 {isOnTable && !isSpectator && (
                   <div className="relative">
                     {emotePickerOpen && (
@@ -517,6 +543,18 @@ const PlanningPokerApp: React.FC = () => {
                       {emotePickerOpen ? '✕' : '😊'}
                     </button>
                   </div>
+                )}
+                {isOnTable && !isSpectator && !isRevealed && (
+                  <button
+                    onClick={() => setIsHidden(h => !h)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all duration-150 hover:scale-105 active:scale-95 ${
+                      isHidden
+                        ? 'bg-amber-700/70 border-amber-500/60 text-amber-100'
+                        : 'bg-indigo-950/60 border-indigo-800/40 text-indigo-300 hover:bg-indigo-800/50'
+                    }`}
+                  >
+                    {isHidden ? '👁 Show' : '🙈 Hide'}
+                  </button>
                 )}
               </div>
             </div>
