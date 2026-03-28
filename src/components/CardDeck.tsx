@@ -6,7 +6,7 @@ interface CardDeckProps {
   selectedCard: string | null;
 }
 
-const CARD_VALUES = ['1', '2', '3', '5', '8', '13', '20', '?', '☕'];
+const CARD_VALUES = ['1', '2', '3', '5', '8', '13', '21', '?', '☕'];
 const CARD_W = 72;
 const CARD_H = 100;
 
